@@ -20,11 +20,14 @@ import { assessPlayerReputation, AssessPlayerReputationOutput } from '@/ai/flows
 import type { JoinRequest, RoomMatch, User } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
-import { useCollection, useFirestore, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
+import { useCollection, useDoc, useFirestore, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
 
-function RequestItem({ request, user, onAssess, onAccept, onReject }: { request: JoinRequest; user: User | undefined, onAssess: (user: User) => void, onAccept: (request: JoinRequest, user: User) => void, onReject: (request: JoinRequest, user: User) => void }) {
+function RequestItem({ request, onAssess, onAccept, onReject }: { request: JoinRequest; onAssess: (user: User) => void, onAccept: (request: JoinRequest, user: User) => void, onReject: (request: JoinRequest, user: User) => void }) {
+  const firestore = useFirestore();
+  const userRef = useMemoFirebase(() => firestore ? doc(firestore, 'users', request.userId) : null, [firestore, request.userId]);
+  const { data: user, isLoading } = useDoc<User>(userRef);
 
-  if (!user) {
+  if (isLoading || !user) {
     return <Skeleton className="h-16 w-full" />;
   }
 
@@ -38,7 +41,7 @@ function RequestItem({ request, user, onAssess, onAccept, onReject }: { request:
         <div>
           <div className="font-semibold">{user.name}</div>
           <div className="text-xs text-muted-foreground">
-            Sent {formatDistanceToNow(new Date(request.requestTime), { addSuffix: true })}
+            Sent {formatDistanceToNow(new Date(request.requestTime.seconds * 1000), { addSuffix: true })}
           </div>
         </div>
       </div>
@@ -100,17 +103,7 @@ export default function ReputationAssessment({ requests, room }: { requests: Joi
   const { toast } = useToast();
   const firestore = useFirestore();
 
-  const userIds = useMemo(() => requests.map(r => r.userId), [requests]);
-  const usersQuery = useMemoFirebase(() => {
-    if (!firestore || userIds.length === 0) return null;
-    return query(collection(firestore, 'users'), where('id', 'in', userIds));
-  }, [firestore, userIds]);
-  const { data: users, isLoading: isLoadingUsers } = useCollection<User>(usersQuery);
-
-  const usersById = useMemo(() => {
-    if (!users) return {};
-    return users.reduce((acc, user) => ({...acc, [user.id]: user}), {} as Record<string, User>);
-  }, [users]);
+  const pendingRequests = useMemo(() => requests.filter(r => r.status === 'Pending'), [requests]);
   
   const handleAccept = (request: JoinRequest, user: User) => {
     if (!firestore) return;
@@ -179,8 +172,6 @@ export default function ReputationAssessment({ requests, room }: { requests: Joi
     }
   };
 
-  const pendingRequests = requests.filter(r => r.status === 'Pending');
-
   return (
     <>
       <Card>
@@ -195,9 +186,8 @@ export default function ReputationAssessment({ requests, room }: { requests: Joi
             <ScrollArea className="h-[250px] pr-3">
               <ul className="divide-y">
                 {pendingRequests.map(req => (
-                  <RequestItem key={req.id} request={req} user={usersById[req.userId]} onAssess={handleAssess} onAccept={handleAccept} onReject={handleReject} />
+                  <RequestItem key={req.id} request={req} onAssess={handleAssess} onAccept={handleAccept} onReject={handleReject} />
                 ))}
-                {isLoadingUsers && <Skeleton className="h-16 w-full" />}
               </ul>
             </ScrollArea>
           ) : (

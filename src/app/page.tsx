@@ -4,7 +4,7 @@ import { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { PlusCircle, Users, User, Swords, MapPin, BarChart3, Clock, ShieldCheck, Search } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { collection, query, where } from 'firebase/firestore';
+import { collection, query, where, doc } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -25,7 +25,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
-import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
+import { useCollection, useDoc, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import type { RoomMatch, Region, SkillLevel, User as UserType } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -38,10 +38,15 @@ function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], clas
   return <Swords {...props} />;
 }
 
-function RoomCard({ room, owner }: { room: RoomMatch, owner: UserType | undefined }) {
-  if (!owner) {
+function RoomCard({ room }: { room: RoomMatch }) {
+  const firestore = useFirestore();
+  const ownerRef = useMemoFirebase(() => firestore ? doc(firestore, 'users', room.userId) : null, [firestore, room.userId]);
+  const { data: owner, isLoading: isLoadingOwner } = useDoc<UserType>(ownerRef);
+
+  if (isLoadingOwner || !owner) {
     return <Skeleton className="h-[300px] w-full" />;
   }
+
   return (
     <Card className="flex flex-col overflow-hidden transition-all hover:shadow-lg hover:-translate-y-1">
       <CardHeader>
@@ -113,27 +118,14 @@ export default function HomePage() {
   }, [firestore, regionFilter, skillFilter]);
 
   const { data: roomMatches, isLoading: isLoadingRooms } = useCollection<RoomMatch>(roomMatchesQuery);
-  const { data: users, isLoading: isLoadingUsers } = useCollection<UserType>(useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]));
-
-  const usersById = useMemo(() => {
-    if (!users) return {};
-    return users.reduce((acc, user) => {
-      acc[user.id] = user;
-      return acc;
-    }, {} as Record<string, UserType>);
-  }, [users]);
   
   const filteredMatches = useMemo(() => {
     if (!roomMatches) return [];
-    return roomMatches.filter(match => {
-        const owner = usersById[match.userId];
-        const searchMatch = 
-            match.gameName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            match.roomId.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            (owner && owner.name.toLowerCase().includes(searchQuery.toLowerCase()));
-        return searchMatch;
-    });
-  }, [roomMatches, searchQuery, usersById]);
+    return roomMatches.filter(match => 
+        match.gameName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        match.roomId.toLowerCase().includes(searchQuery.toLowerCase())
+    );
+  }, [roomMatches, searchQuery]);
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -164,7 +156,7 @@ export default function HomePage() {
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   id="search"
-                  placeholder="Search by game, room ID, or owner..."
+                  placeholder="Search by game or room ID..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   className="pl-10"
@@ -206,20 +198,20 @@ export default function HomePage() {
           </div>
       </div>
       
-      {(isLoadingRooms || isLoadingUsers) && (
+      {isLoadingRooms && (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {[...Array(6)].map((_, i) => <Skeleton key={i} className="h-[300px] w-full" />)}
         </div>
       )}
 
-      {!isLoadingRooms && !isLoadingUsers && filteredMatches.length > 0 ? (
+      {!isLoadingRooms && filteredMatches.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredMatches.map(room => (
-            <RoomCard key={room.id} room={room} owner={usersById[room.userId]} />
+            <RoomCard key={room.id} room={room} />
           ))}
         </div>
       ) : (
-        !isLoadingRooms && !isLoadingUsers && (
+        !isLoadingRooms && (
           <div className="text-center py-20 bg-card rounded-lg">
               <h2 className="text-2xl font-semibold">No Rooms Found</h2>
               <p className="mt-2 text-muted-foreground">Try adjusting your filters or create a new room!</p>

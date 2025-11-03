@@ -3,11 +3,11 @@
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
 import { ArrowUpRight, ArrowDownLeft, CheckCircle2, XCircle, Clock } from 'lucide-react';
-import { collection, query, where } from 'firebase/firestore';
+import { collection, query, where, doc } from 'firebase/firestore';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useUser, useFirestore, useCollection, useDoc, useMemoFirebase } from '@/firebase';
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import type { JoinRequestStatus, JoinRequest, RoomMatch, User as UserType } from '@/lib/types';
@@ -23,6 +23,62 @@ function StatusBadge({ status }: { status: JoinRequestStatus }) {
     return <Badge variant="destructive"><XCircle className="mr-1 h-3 w-3" /> Rejected</Badge>;
   }
   return <Badge variant="secondary"><Clock className="mr-1 h-3 w-3" /> Pending</Badge>;
+}
+
+function SentRequestItem({ request }: { request: JoinRequest }) {
+  const firestore = useFirestore();
+  const roomRef = useMemoFirebase(() => firestore ? doc(firestore, 'roomMatches', request.roomMatchId) : null, [firestore, request.roomMatchId]);
+  const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
+
+  const ownerRef = useMemoFirebase(() => (firestore && room) ? doc(firestore, 'users', room.userId) : null, [firestore, room]);
+  const { data: owner, isLoading: isLoadingOwner } = useDoc<UserType>(ownerRef);
+
+  if (isLoadingRoom || isLoadingOwner || !room || !owner) {
+    return <Skeleton className="h-20 w-full" />;
+  }
+
+  return (
+    <Link href={`/rooms/${room.id}`} className="block border p-4 rounded-lg hover:bg-muted/50 transition-colors">
+       <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
+          <div>
+              <p>Request to join <span className="font-semibold">{room.gameName}: {room.roomId}</span></p>
+              <p className="text-sm text-muted-foreground">Owner: {owner.name} · Sent {formatDistanceToNow(new Date(request.requestTime.seconds * 1000), { addSuffix: true })}</p>
+          </div>
+          <StatusBadge status={request.status} />
+       </div>
+    </Link>
+  );
+}
+
+function ReceivedRequestItem({ request }: { request: JoinRequest }) {
+    const firestore = useFirestore();
+    const roomRef = useMemoFirebase(() => firestore ? doc(firestore, 'roomMatches', request.roomMatchId) : null, [firestore, request.roomMatchId]);
+    const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
+
+    const userRef = useMemoFirebase(() => firestore ? doc(firestore, 'users', request.userId) : null, [firestore, request.userId]);
+    const { data: user, isLoading: isLoadingUser } = useDoc<UserType>(userRef);
+
+    if (isLoadingRoom || isLoadingUser || !room || !user) {
+        return <Skeleton className="h-20 w-full" />;
+    }
+
+    return (
+        <Link href={`/rooms/${room.id}`} className="block border p-4 rounded-lg hover:bg-muted/50 transition-colors">
+            <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
+                <div className="flex items-center">
+                    <Avatar className="h-10 w-10 mr-4">
+                        <AvatarImage src={user.avatarUrl} alt={user.name} />
+                        <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
+                    </Avatar>
+                    <div>
+                        <p><span className="font-semibold">{user.name}</span> wants to join <span className="font-semibold">{room.gameName}: {room.roomId}</span></p>
+                        <p className="text-sm text-muted-foreground">{formatDistanceToNow(new Date(request.requestTime.seconds * 1000), { addSuffix: true })}</p>
+                    </div>
+                </div>
+                <StatusBadge status={request.status} />
+            </div>
+        </Link>
+    );
 }
 
 export default function RequestsPage() {
@@ -42,13 +98,7 @@ export default function RequestsPage() {
   }, [firestore, authUser]);
   const { data: receivedRequests, isLoading: isLoadingReceived } = useCollection<JoinRequest>(receivedRequestsQuery);
 
-  const { data: roomMatches, isLoading: isLoadingRooms } = useCollection<RoomMatch>(useMemoFirebase(() => firestore ? collection(firestore, 'roomMatches') : null, [firestore]));
-  const { data: users, isLoading: isLoadingUsers } = useCollection<UserType>(useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]));
-
-  const roomsById = useMemo(() => roomMatches?.reduce((acc, room) => ({...acc, [room.id]: room }), {} as Record<string, RoomMatch>) || {}, [roomMatches]);
-  const usersById = useMemo(() => users?.reduce((acc, user) => ({...acc, [user.id]: user }), {} as Record<string, UserType>) || {}, [users]);
-
-  const isLoading = isUserLoading || isLoadingSent || isLoadingReceived || isLoadingRooms || isLoadingUsers;
+  const isLoading = isUserLoading || isLoadingSent || isLoadingReceived;
   
   if (!isUserLoading && !authUser) {
     router.push('/login');
@@ -81,28 +131,9 @@ export default function RequestsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
               {isLoading ? <Skeleton className="h-24 w-full" /> :
-               receivedRequests && receivedRequests.length > 0 ? receivedRequests.map(req => {
-                const room = roomsById[req.roomMatchId];
-                const user = usersById[req.userId];
-                if (!room || !user) return <Skeleton key={req.id} className="h-20 w-full" />;
-                return (
-                  <Link href={`/rooms/${room.id}`} key={req.id} className="block border p-4 rounded-lg hover:bg-muted/50 transition-colors">
-                    <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-                      <div className="flex items-center">
-                          <Avatar className="h-10 w-10 mr-4">
-                            <AvatarImage src={user.avatarUrl} alt={user.name} />
-                            <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
-                          </Avatar>
-                          <div>
-                            <p><span className="font-semibold">{user.name}</span> wants to join <span className="font-semibold">{room.gameName}: {room.roomId}</span></p>
-                            <p className="text-sm text-muted-foreground">{formatDistanceToNow(new Date(req.requestTime), { addSuffix: true })}</p>
-                          </div>
-                      </div>
-                      <StatusBadge status={req.status} />
-                    </div>
-                  </Link>
-                );
-              }) : <p className="text-center text-muted-foreground py-8">No requests received yet.</p>}
+               receivedRequests && receivedRequests.length > 0 ? receivedRequests.map(req => (
+                  <ReceivedRequestItem key={req.id} request={req} />
+                )) : <p className="text-center text-muted-foreground py-8">No requests received yet.</p>}
             </CardContent>
           </Card>
         </TabsContent>
@@ -114,22 +145,9 @@ export default function RequestsPage() {
             </CardHeader>
             <CardContent className="space-y-4">
             {isLoading ? <Skeleton className="h-24 w-full" /> :
-              sentRequests && sentRequests.length > 0 ? sentRequests.map(req => {
-                const room = roomsById[req.roomMatchId];
-                const owner = room ? usersById[room.userId] : null;
-                if (!room || !owner) return <Skeleton key={req.id} className="h-20 w-full" />;
-                return (
-                  <Link href={`/rooms/${room.id}`} key={req.id} className="block border p-4 rounded-lg hover:bg-muted/50 transition-colors">
-                     <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
-                        <div>
-                            <p>Request to join <span className="font-semibold">{room.gameName}: {room.roomId}</span></p>
-                            <p className="text-sm text-muted-foreground">Owner: {owner.name} · Sent {formatDistanceToNow(new Date(req.requestTime), { addSuffix: true })}</p>
-                        </div>
-                        <StatusBadge status={req.status} />
-                     </div>
-                  </Link>
-                );
-              }) : <p className="text-center text-muted-foreground py-8">You haven't sent any requests.</p>}
+              sentRequests && sentRequests.length > 0 ? sentRequests.map(req => (
+                <SentRequestItem key={req.id} request={req} />
+              )) : <p className="text-center text-muted-foreground py-8">You haven't sent any requests.</p>}
             </CardContent>
           </Card>
         </TabsContent>
