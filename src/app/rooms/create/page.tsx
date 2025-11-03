@@ -4,8 +4,9 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import * as z from "zod"
 import { useRouter } from "next/navigation"
-import { CalendarIcon, Gamepad2, Lock, MapPin, PlusCircle, BarChart3, Clock, Users, User, Swords } from "lucide-react"
+import { CalendarIcon, Gamepad2, Lock, MapPin, PlusCircle, BarChart3, Users, User, Swords } from "lucide-react"
 import { format } from "date-fns"
+import { collection, serverTimestamp } from 'firebase/firestore';
 
 import { Button } from "@/components/ui/button"
 import {
@@ -34,6 +35,8 @@ import {
 } from "@/components/ui/popover"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
+import { useUser, useFirestore, addDocumentNonBlocking } from "@/firebase"
+import { useEffect } from "react"
 
 const formSchema = z.object({
   gameName: z.string().min(2, { message: "Game name must be at least 2 characters." }),
@@ -48,6 +51,8 @@ const formSchema = z.object({
 export default function CreateRoomPage() {
   const router = useRouter()
   const { toast } = useToast()
+  const { user, isUserLoading } = useUser();
+  const firestore = useFirestore();
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
@@ -58,14 +63,50 @@ export default function CreateRoomPage() {
     },
   })
 
-  function onSubmit(values: z.infer<typeof formSchema>) {
-    console.log("Form submitted:", values)
-    toast({
-      title: "Room Created!",
-      description: "Your room has been successfully created and is now listed.",
-    })
-    // In a real app, you would redirect to the newly created room's page
-    router.push("/")
+  useEffect(() => {
+    if (!isUserLoading && !user) {
+      router.push('/login');
+    }
+  }, [user, isUserLoading, router]);
+
+
+  async function onSubmit(values: z.infer<typeof formSchema>) {
+    if (!firestore || !user) {
+        toast({
+            title: "Error",
+            description: "You must be logged in to create a room.",
+            variant: "destructive"
+        });
+        return;
+    }
+
+    const roomData = {
+        ...values,
+        userId: user.uid,
+        participants: [user.uid],
+        createdAt: serverTimestamp(),
+        startTime: values.startTime.toISOString(),
+        password: values.roomPassword, // Storing password directly as per schema. Should be encrypted in real app.
+    };
+    
+    try {
+        const docRef = await addDocumentNonBlocking(collection(firestore, 'roomMatches'), roomData);
+        toast({
+          title: "Room Created!",
+          description: "Your room has been successfully created and is now listed.",
+        })
+        router.push(`/rooms/${docRef.id}`);
+    } catch (error) {
+        toast({
+            title: "Failed to create room",
+            description: "An error occurred while creating the room. Please try again.",
+            variant: "destructive"
+        })
+    }
+  }
+
+  if (isUserLoading || !user) {
+    return <div className="container mx-auto max-w-2xl px-4 py-12">Loading...</div>;
   }
 
   return (
@@ -269,7 +310,7 @@ export default function CreateRoomPage() {
                             type="time" 
                             onChange={(e) => {
                                 const [hours, minutes] = e.target.value.split(':').map(Number);
-                                const newDate = new Date(field.value);
+                                const newDate = field.value ? new Date(field.value) : new Date();
                                 newDate.setHours(hours, minutes);
                                 field.onChange(newDate);
                             }}

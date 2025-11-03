@@ -1,3 +1,5 @@
+import type { Timestamp } from 'firebase/firestore';
+
 export type User = {
   id: string;
   name: string;
@@ -22,21 +24,22 @@ export type RoomMatch = {
   matchType: MatchType;
   region: Region;
   skillLevel: SkillLevel;
-  startTime: Date;
-  roomPassword?: string; // Encrypted, only sent to accepted players
-  owner: User;
-  participants: User[];
-  requests: JoinRequest[];
+  startTime: string; // ISO String
+  password?: string;
+  userId: string;
+  participants: string[];
+  createdAt: Timestamp;
 };
 
 export type JoinRequestStatus = 'Pending' | 'Accepted' | 'Rejected';
 
 export type JoinRequest = {
   id: string;
-  user: User;
+  userId: string;
   roomMatchId: string;
+  roomOwnerId: string;
   status: JoinRequestStatus;
-  createdAt: Date;
+  requestTime: any; // serverTimestamp
 };
 
 export type Notification = {
@@ -49,7 +52,8 @@ export type Notification = {
 
 export type ChatMessage = {
   id: string;
-  user: User;
+  userId: string;
+  roomMatchId: string;
   message: string;
-  timestamp: Date;
+  timestamp: any; // serverTimestamp
 };

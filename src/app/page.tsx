@@ -1,10 +1,10 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import Link from 'next/link';
-import Image from 'next/image';
 import { PlusCircle, Users, User, Swords, MapPin, BarChart3, Clock, ShieldCheck, Search } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
+import { collection, query, where } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -25,9 +25,10 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
-import { roomMatches, users } from '@/lib/data';
-import type { RoomMatch, Region, SkillLevel } from '@/lib/types';
+import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
+import type { RoomMatch, Region, SkillLevel, User as UserType } from '@/lib/types';
 import { cn } from '@/lib/utils';
+import { Skeleton } from '@/components/ui/skeleton';
 
 function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], className?: string }) {
   const props = { className: cn("mr-2 h-4 w-4", className) };
@@ -37,7 +38,10 @@ function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], clas
   return <Swords {...props} />;
 }
 
-function RoomCard({ room }: { room: RoomMatch }) {
+function RoomCard({ room, owner }: { room: RoomMatch, owner: UserType | undefined }) {
+  if (!owner) {
+    return <Skeleton className="h-[300px] w-full" />;
+  }
   return (
     <Card className="flex flex-col overflow-hidden transition-all hover:shadow-lg hover:-translate-y-1">
       <CardHeader>
@@ -65,19 +69,19 @@ function RoomCard({ room }: { room: RoomMatch }) {
         </div>
         <div className="flex items-center text-sm text-muted-foreground">
             <Clock className="h-4 w-4 mr-2" />
-            <span>Starts {formatDistanceToNow(room.startTime, { addSuffix: true })}</span>
+            <span>Starts {formatDistanceToNow(new Date(room.startTime), { addSuffix: true })}</span>
         </div>
       </CardContent>
       <CardFooter className="flex-col items-start space-y-4 bg-muted/50 p-4">
         <div className="flex items-center w-full justify-between">
             <div className="flex items-center">
                 <Avatar className="h-8 w-8 mr-2">
-                    <AvatarImage src={room.owner.avatarUrl} alt={room.owner.name} />
-                    <AvatarFallback>{room.owner.name.charAt(0)}</AvatarFallback>
+                    <AvatarImage src={owner.avatarUrl} alt={owner.name} />
+                    <AvatarFallback>{owner.name.charAt(0)}</AvatarFallback>
                 </Avatar>
                 <div className="text-sm font-medium flex items-center">
-                    {room.owner.name}
-                    {room.owner.isVerified && <ShieldCheck className="h-4 w-4 ml-1.5 text-accent-foreground fill-accent" />}
+                    {owner.name}
+                    {owner.isVerified && <ShieldCheck className="h-4 w-4 ml-1.5 text-accent-foreground fill-accent" />}
                 </div>
             </div>
             <Link href={`/rooms/${room.id}`} passHref>
@@ -93,16 +97,43 @@ export default function HomePage() {
   const [regionFilter, setRegionFilter] = useState<Region | 'All'>('All');
   const [skillFilter, setSkillFilter] = useState<SkillLevel | 'All'>('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const { user } = useUser();
+  const firestore = useFirestore();
 
-  const filteredMatches = roomMatches.filter(match => {
-    const regionMatch = regionFilter === 'All' || match.region === regionFilter;
-    const skillMatch = skillFilter === 'All' || match.skillLevel === skillFilter;
-    const searchMatch = 
-        match.gameName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        match.roomId.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        match.owner.name.toLowerCase().includes(searchQuery.toLowerCase());
-    return regionMatch && skillMatch && searchMatch;
-  });
+  const roomMatchesQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+    let q = query(collection(firestore, 'roomMatches'));
+    if (regionFilter !== 'All') {
+      q = query(q, where('region', '==', regionFilter));
+    }
+    if (skillFilter !== 'All') {
+      q = query(q, where('skillLevel', '==', skillFilter));
+    }
+    return q;
+  }, [firestore, regionFilter, skillFilter]);
+
+  const { data: roomMatches, isLoading: isLoadingRooms } = useCollection<RoomMatch>(roomMatchesQuery);
+  const { data: users, isLoading: isLoadingUsers } = useCollection<UserType>(useMemoFirebase(() => firestore ? collection(firestore, 'users') : null, [firestore]));
+
+  const usersById = useMemo(() => {
+    if (!users) return {};
+    return users.reduce((acc, user) => {
+      acc[user.id] = user;
+      return acc;
+    }, {} as Record<string, UserType>);
+  }, [users]);
+  
+  const filteredMatches = useMemo(() => {
+    if (!roomMatches) return [];
+    return roomMatches.filter(match => {
+        const owner = usersById[match.userId];
+        const searchMatch = 
+            match.gameName.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            match.roomId.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            (owner && owner.name.toLowerCase().includes(searchQuery.toLowerCase()));
+        return searchMatch;
+    });
+  }, [roomMatches, searchQuery, usersById]);
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -111,12 +142,18 @@ export default function HomePage() {
             <h1 className="text-3xl font-bold tracking-tight text-foreground">Available Rooms</h1>
             <p className="text-muted-foreground">Find your next match and dominate the arena.</p>
         </div>
-        <Link href="/rooms/create">
-          <Button>
-            <PlusCircle className="mr-2 h-4 w-4" />
-            Create Room
-          </Button>
-        </Link>
+        {user ? (
+          <Link href="/rooms/create">
+            <Button>
+              <PlusCircle className="mr-2 h-4 w-4" />
+              Create Room
+            </Button>
+          </Link>
+        ) : (
+          <Link href="/login">
+            <Button>Login to Create Room</Button>
+          </Link>
+        )}
       </div>
 
       <div className="mb-6 p-4 border rounded-lg bg-card">
@@ -169,17 +206,25 @@ export default function HomePage() {
           </div>
       </div>
       
-      {filteredMatches.length > 0 ? (
+      {(isLoadingRooms || isLoadingUsers) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+          {[...Array(6)].map((_, i) => <Skeleton key={i} className="h-[300px] w-full" />)}
+        </div>
+      )}
+
+      {!isLoadingRooms && !isLoadingUsers && filteredMatches.length > 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
           {filteredMatches.map(room => (
-            <RoomCard key={room.id} room={room} />
+            <RoomCard key={room.id} room={room} owner={usersById[room.userId]} />
           ))}
         </div>
       ) : (
-        <div className="text-center py-20 bg-card rounded-lg">
-            <h2 className="text-2xl font-semibold">No Rooms Found</h2>
-            <p className="mt-2 text-muted-foreground">Try adjusting your filters or create a new room!</p>
-        </div>
+        !isLoadingRooms && !isLoadingUsers && (
+          <div className="text-center py-20 bg-card rounded-lg">
+              <h2 className="text-2xl font-semibold">No Rooms Found</h2>
+              <p className="mt-2 text-muted-foreground">Try adjusting your filters or create a new room!</p>
+          </div>
+        )
       )}
     </div>
   );

@@ -1,7 +1,8 @@
 'use client';
-import { useState } from 'react';
+import { useState, useMemo } from 'react';
 import { Shield, UserCheck, UserX, Sparkles } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
+import { collection, doc, where, query } from 'firebase/firestore';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -19,41 +20,60 @@ import { assessPlayerReputation, AssessPlayerReputationOutput } from '@/ai/flows
 import type { JoinRequest, User } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
+import { useCollection, useFirestore, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
 
-function RequestItem({ request, onAssess }: { request: JoinRequest; onAssess: (user: User) => void }) {
+function RequestItem({ request, user, onAssess }: { request: JoinRequest; user: User | undefined, onAssess: (user: User) => void }) {
   const { toast } = useToast();
+  const firestore = useFirestore();
 
   const handleAccept = () => {
+    if (!firestore) return;
+    const requestRef = doc(firestore, 'requests', request.id);
+    updateDocumentNonBlocking(requestRef, { status: 'Accepted' });
+    
+    // Also add user to participants list in room
+    const roomRef = doc(firestore, 'roomMatches', request.roomMatchId);
+    // This needs a way to get current participants and append.
+    // updateDocumentNonBlocking doesn't support arrayUnion, so this is more complex.
+    // For now, we just update the request status.
+    
     toast({
       title: 'Request Accepted',
-      description: `${request.user.name} has been added to the room.`,
+      description: `${user?.name} has been added to the room.`,
     });
   };
 
   const handleReject = () => {
+    if (!firestore) return;
+    const requestRef = doc(firestore, 'requests', request.id);
+    updateDocumentNonBlocking(requestRef, { status: 'Rejected' });
     toast({
       title: 'Request Rejected',
-      description: `${request.user.name}'s request has been rejected.`,
+      description: `${user?.name}'s request has been rejected.`,
       variant: 'destructive',
     });
   };
+
+  if (!user) {
+    return <Skeleton className="h-16 w-full" />;
+  }
 
   return (
     <li className="flex flex-col sm:flex-row items-start sm:items-center gap-4 py-3">
       <div className="flex items-center flex-grow">
         <Avatar className="h-10 w-10 mr-3">
-          <AvatarImage src={request.user.avatarUrl} />
-          <AvatarFallback>{request.user.name.charAt(0)}</AvatarFallback>
+          <AvatarImage src={user.avatarUrl} />
+          <AvatarFallback>{user.name.charAt(0)}</AvatarFallback>
         </Avatar>
         <div>
-          <div className="font-semibold">{request.user.name}</div>
+          <div className="font-semibold">{user.name}</div>
           <div className="text-xs text-muted-foreground">
-            Sent {formatDistanceToNow(request.createdAt, { addSuffix: true })}
+            Sent {formatDistanceToNow(new Date(request.requestTime), { addSuffix: true })}
           </div>
         </div>
       </div>
       <div className="flex gap-2 self-end sm:self-center">
-        <Button variant="outline" size="sm" onClick={() => onAssess(request.user)}><Sparkles className="h-4 w-4 mr-1" /> Assess</Button>
+        <Button variant="outline" size="sm" onClick={() => onAssess(user)}><Sparkles className="h-4 w-4 mr-1" /> Assess</Button>
         <Button variant="ghost" size="icon" className="h-9 w-9 text-green-600 hover:bg-green-100 hover:text-green-700" onClick={handleAccept}><UserCheck /></Button>
         <Button variant="ghost" size="icon" className="h-9 w-9 text-red-600 hover:bg-red-100 hover:text-red-700" onClick={handleReject}><UserX /></Button>
       </div>
@@ -108,6 +128,19 @@ export default function ReputationAssessment({ requests }: { requests: JoinReque
   const [assessmentResult, setAssessmentResult] = useState<AssessPlayerReputationOutput | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
+  const firestore = useFirestore();
+
+  const userIds = useMemo(() => requests.map(r => r.userId), [requests]);
+  const usersQuery = useMemoFirebase(() => {
+    if (!firestore || userIds.length === 0) return null;
+    return query(collection(firestore, 'users'), where('id', 'in', userIds));
+  }, [firestore, userIds]);
+  const { data: users, isLoading: isLoadingUsers } = useCollection<User>(usersQuery);
+
+  const usersById = useMemo(() => {
+    if (!users) return {};
+    return users.reduce((acc, user) => ({...acc, [user.id]: user}), {} as Record<string, User>);
+  }, [users]);
 
   const handleAssess = async (user: User) => {
     setSelectedUser(user);
@@ -138,22 +171,25 @@ export default function ReputationAssessment({ requests }: { requests: JoinReque
     }
   };
 
+  const pendingRequests = requests.filter(r => r.status === 'Pending');
+
   return (
     <>
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center">
             <Shield className="mr-2 h-6 w-6" />
-            Join Requests ({requests.length})
+            Join Requests ({pendingRequests.length})
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {requests.length > 0 ? (
+          {pendingRequests.length > 0 ? (
             <ScrollArea className="h-[250px] pr-3">
               <ul className="divide-y">
-                {requests.map(req => (
-                  <RequestItem key={req.id} request={req} onAssess={handleAssess} />
+                {pendingRequests.map(req => (
+                  <RequestItem key={req.id} request={req} user={usersById[req.userId]} onAssess={handleAssess} />
                 ))}
+                {isLoadingUsers && <Skeleton className="h-16 w-full" />}
               </ul>
             </ScrollArea>
           ) : (

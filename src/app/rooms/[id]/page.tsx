@@ -1,6 +1,5 @@
-import { notFound } from 'next/navigation';
-import Image from 'next/image';
-import Link from 'next/link';
+'use client';
+import { notFound, useRouter } from 'next/navigation';
 import { 
   Swords, 
   Users, 
@@ -14,9 +13,9 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
+import { collection, doc, query, where, serverTimestamp } from 'firebase/firestore';
 
-import { roomMatches, currentUser, chatMessages } from '@/lib/data';
-import type { RoomMatch } from '@/lib/types';
+import type { RoomMatch, User as UserType, JoinRequest, ChatMessage } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -25,6 +24,9 @@ import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import ReputationAssessment from './reputation-assessment';
+import { useDoc, useCollection, useUser, useFirestore, useMemoFirebase, addDocumentNonBlocking } from '@/firebase';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useMemo, useState } from 'react';
 
 function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], className?: string }) {
   const props = { className };
@@ -43,33 +45,94 @@ function InfoPill({ icon: Icon, label }: { icon: React.ElementType, label: strin
     );
 }
 
-// NOTE: This is a simulation. In a real app, user role would come from session/DB.
 type UserRole = 'owner' | 'participant' | 'requester' | 'visitor';
 
-export default function RoomDetailsPage({ params, searchParams }: { params: { id: string }, searchParams: { role?: UserRole } }) {
-  const room = roomMatches.find(r => r.id === params.id);
+export default function RoomDetailsPage({ params }: { params: { id: string }}) {
+  const firestore = useFirestore();
+  const { user: authUser } = useUser();
+  const router = useRouter();
+
+  const roomRef = useMemoFirebase(() => firestore ? doc(firestore, 'roomMatches', params.id) : null, [firestore, params.id]);
+  const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
+
+  const ownerRef = useMemoFirebase(() => firestore && room ? doc(firestore, 'users', room.userId) : null, [firestore, room]);
+  const { data: owner, isLoading: isLoadingOwner } = useDoc<UserType>(ownerRef);
+
+  const participantsQuery = useMemoFirebase(() => {
+      if (!firestore || !room || !room.participants || room.participants.length === 0) return null;
+      return query(collection(firestore, 'users'), where('id', 'in', room.participants));
+  }, [firestore, room]);
+  const { data: participants, isLoading: isLoadingParticipants } = useCollection<UserType>(participantsQuery);
+
+  const requestsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'requests'), where('roomMatchId', '==', params.id)) : null, [firestore, params.id]);
+  const { data: requests, isLoading: isLoadingRequests } = useCollection<JoinRequest>(requestsQuery);
+
+  const chatQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'chatMessages'), where('roomMatchId', '==', params.id)) : null, [firestore, params.id]);
+  const { data: chatMessages, isLoading: isLoadingChat } = useCollection<ChatMessage>(chatQuery);
+
+  const [chatInput, setChatInput] = useState('');
+
+  const userRole: UserRole = useMemo(() => {
+    if (!authUser || !room) return 'visitor';
+    if (room.userId === authUser.uid) return 'owner';
+    if (room.participants?.includes(authUser.uid)) return 'participant';
+    if (requests?.some(r => r.userId === authUser.uid)) return 'requester';
+    return 'visitor';
+  }, [authUser, room, requests]);
+
+  const isLoading = isLoadingRoom || isLoadingOwner || isLoadingParticipants || isLoadingRequests || isLoadingChat;
+
+  if (isLoading) {
+    return (
+        <div className="container mx-auto max-w-5xl px-4 py-8">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <div className="md:col-span-2 space-y-6">
+                    <Skeleton className="h-64 w-full" />
+                    <Skeleton className="h-80 w-full" />
+                </div>
+                <div className="space-y-6">
+                    <Skeleton className="h-48 w-full" />
+                    <Skeleton className="h-64 w-full" />
+                </div>
+            </div>
+        </div>
+    )
+  }
 
   if (!room) {
     notFound();
   }
 
-  // Simulate user role. Default to visitor.
-  let userRole: UserRole = 'visitor';
-  if (room.owner.id === currentUser.id) {
-    userRole = 'owner';
-  } else if (room.participants.some(p => p.id === currentUser.id)) {
-    userRole = 'participant';
-  } else if (room.requests.some(r => r.user.id === currentUser.id)) {
-    userRole = 'requester';
-  }
+  const handleRequestToJoin = () => {
+    if (!firestore || !authUser || !room) return;
+    const requestData = {
+      userId: authUser.uid,
+      roomMatchId: room.id,
+      roomOwnerId: room.userId,
+      status: 'Pending',
+      requestTime: serverTimestamp(),
+    };
+    addDocumentNonBlocking(collection(firestore, 'requests'), requestData);
+  };
   
+  const handleSendChatMessage = () => {
+    if (!firestore || !authUser || !chatInput.trim() || !room) return;
+    const chatData = {
+      userId: authUser.uid,
+      roomMatchId: room.id,
+      message: chatInput,
+      timestamp: serverTimestamp(),
+    }
+    addDocumentNonBlocking(collection(firestore, 'chatMessages'), chatData);
+    setChatInput('');
+  }
+
   const showPassword = userRole === 'owner' || userRole === 'participant';
 
   return (
     <div className="container mx-auto max-w-5xl px-4 py-8">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
         
-        {/* Left Column */}
         <div className="md:col-span-2 space-y-6">
           <Card>
             <CardHeader>
@@ -90,26 +153,28 @@ export default function RoomDetailsPage({ params, searchParams }: { params: { id
               <div className="flex flex-wrap gap-3 my-4">
                   <InfoPill icon={MapPin} label={room.region} />
                   <InfoPill icon={BarChart3} label={`${room.skillLevel} Skill`} />
-                  <InfoPill icon={Clock} label={`Starts ${format(room.startTime, 'MMM d, h:mm a')}`} />
+                  <InfoPill icon={Clock} label={`Starts ${format(new Date(room.startTime), 'MMM d, h:mm a')}`} />
               </div>
 
               <Separator className="my-6" />
 
               <div className="space-y-4">
                 <h3 className="font-semibold text-lg">Room Owner</h3>
-                <div className="flex items-center justify-between rounded-lg border p-3">
-                    <div className="flex items-center">
-                        <Avatar className="h-10 w-10 mr-4">
-                            <AvatarImage src={room.owner.avatarUrl} alt={room.owner.name} />
-                            <AvatarFallback>{room.owner.name.charAt(0)}</AvatarFallback>
-                        </Avatar>
-                        <div>
-                            <div className="font-bold flex items-center">{room.owner.name} {room.owner.isVerified && <ShieldCheck className="h-4 w-4 ml-1.5 text-accent-foreground fill-accent" />}</div>
-                            <div className="text-sm text-muted-foreground">{room.owner.inGameId}</div>
-                        </div>
-                    </div>
-                    <Crown className="h-6 w-6 text-yellow-500" />
-                </div>
+                {owner && (
+                  <div className="flex items-center justify-between rounded-lg border p-3">
+                      <div className="flex items-center">
+                          <Avatar className="h-10 w-10 mr-4">
+                              <AvatarImage src={owner.avatarUrl} alt={owner.name} />
+                              <AvatarFallback>{owner.name.charAt(0)}</AvatarFallback>
+                          </Avatar>
+                          <div>
+                              <div className="font-bold flex items-center">{owner.name} {owner.isVerified && <ShieldCheck className="h-4 w-4 ml-1.5 text-accent-foreground fill-accent" />}</div>
+                              <div className="text-sm text-muted-foreground">{owner.inGameId}</div>
+                          </div>
+                      </div>
+                      <Crown className="h-6 w-6 text-yellow-500" />
+                  </div>
+                )}
               </div>
               
               {showPassword && (
@@ -117,7 +182,7 @@ export default function RoomDetailsPage({ params, searchParams }: { params: { id
                   <h3 className="font-semibold text-lg mb-2">Room Password</h3>
                   <div className="flex items-center gap-3 rounded-lg border border-dashed border-primary/50 bg-primary/10 p-4">
                     <KeyRound className="h-6 w-6 text-primary" />
-                    <span className="text-xl font-mono tracking-wider text-primary">{room.roomPassword}</span>
+                    <span className="text-xl font-mono tracking-wider text-primary">{room.password}</span>
                   </div>
                 </div>
               )}
@@ -136,20 +201,20 @@ export default function RoomDetailsPage({ params, searchParams }: { params: { id
               <CardContent>
                 <ScrollArea className="h-64 w-full pr-4">
                     <div className="space-y-4">
-                        {chatMessages.map(msg => (
-                            <div key={msg.id} className={`flex items-end gap-2 ${msg.user.id === currentUser.id ? 'justify-end' : ''}`}>
-                                {msg.user.id !== currentUser.id && <Avatar className="h-8 w-8"><AvatarImage src={msg.user.avatarUrl} /><AvatarFallback>{msg.user.name.charAt(0)}</AvatarFallback></Avatar>}
-                                <div className={`max-w-xs rounded-lg px-3 py-2 ${msg.user.id === currentUser.id ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+                        {chatMessages?.map(msg => (
+                            <div key={msg.id} className={`flex items-end gap-2 ${msg.userId === authUser?.uid ? 'justify-end' : ''}`}>
+                                {msg.userId !== authUser?.uid && <Avatar className="h-8 w-8"><AvatarImage src={(participants?.find(p=>p.id === msg.userId) ?? owner)?.avatarUrl} /><AvatarFallback>{(participants?.find(p=>p.id === msg.userId) ?? owner)?.name.charAt(0)}</AvatarFallback></Avatar>}
+                                <div className={`max-w-xs rounded-lg px-3 py-2 ${msg.userId === authUser?.uid ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
                                     <p className="text-sm">{msg.message}</p>
-                                    <p className={`text-xs mt-1 ${msg.user.id === currentUser.id ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>{formatDistanceToNow(msg.timestamp, { addSuffix: true })}</p>
+                                    <p className={`text-xs mt-1 ${msg.userId === authUser?.uid ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>{msg.timestamp ? formatDistanceToNow(new Date(msg.timestamp.seconds * 1000), { addSuffix: true }) : 'sending...'}</p>
                                 </div>
                             </div>
                         ))}
                     </div>
                 </ScrollArea>
                 <div className="mt-4 flex gap-2">
-                    <Input placeholder="Type a message..." />
-                    <Button>Send</Button>
+                    <Input placeholder="Type a message..." value={chatInput} onChange={(e) => setChatInput(e.target.value)} />
+                    <Button onClick={handleSendChatMessage}>Send</Button>
                 </div>
               </CardContent>
             </Card>
@@ -157,15 +222,14 @@ export default function RoomDetailsPage({ params, searchParams }: { params: { id
 
         </div>
 
-        {/* Right Column */}
         <div className="space-y-6">
             <Card>
               <CardHeader>
-                  <CardTitle>Participants ({room.participants.length})</CardTitle>
+                  <CardTitle>Participants ({participants?.length ?? 0})</CardTitle>
               </CardHeader>
               <CardContent>
                   <ul className="space-y-3">
-                      {room.participants.map(p => (
+                      {participants?.map(p => (
                           <li key={p.id} className="flex items-center">
                               <Avatar className="h-8 w-8 mr-3"><AvatarImage src={p.avatarUrl} /><AvatarFallback>{p.name.charAt(0)}</AvatarFallback></Avatar>
                               <span className="font-medium">{p.name}</span>
@@ -176,7 +240,7 @@ export default function RoomDetailsPage({ params, searchParams }: { params: { id
               </CardContent>
             </Card>
 
-            {userRole === 'owner' && <ReputationAssessment requests={room.requests} />}
+            {userRole === 'owner' && <ReputationAssessment requests={requests || []} />}
 
             {userRole === 'visitor' && (
                 <Card className="bg-primary/10 border-primary/20">
@@ -185,7 +249,9 @@ export default function RoomDetailsPage({ params, searchParams }: { params: { id
                     </CardHeader>
                     <CardContent className="text-center">
                         <p className="mb-4 text-primary/80">Send a request to the room owner to join the match.</p>
-                        <Button className="w-full" size="lg">Request to Join</Button>
+                        <Button className="w-full" size="lg" onClick={handleRequestToJoin} disabled={!authUser}>
+                            {authUser ? 'Request to Join' : 'Login to Request'}
+                        </Button>
                     </CardContent>
                 </Card>
             )}
