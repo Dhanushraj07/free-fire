@@ -2,7 +2,7 @@
 import { useState, useMemo } from 'react';
 import { Shield, UserCheck, UserX, Sparkles } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { collection, doc, where, query } from 'firebase/firestore';
+import { collection, doc, where, query, arrayUnion } from 'firebase/firestore';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -17,42 +17,12 @@ import {
   DialogFooter,
 } from '@/components/ui/dialog';
 import { assessPlayerReputation, AssessPlayerReputationOutput } from '@/ai/flows/matchmaking-reputation-tool';
-import type { JoinRequest, User } from '@/lib/types';
+import type { JoinRequest, RoomMatch, User } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { useCollection, useFirestore, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
 
-function RequestItem({ request, user, onAssess }: { request: JoinRequest; user: User | undefined, onAssess: (user: User) => void }) {
-  const { toast } = useToast();
-  const firestore = useFirestore();
-
-  const handleAccept = () => {
-    if (!firestore) return;
-    const requestRef = doc(firestore, 'requests', request.id);
-    updateDocumentNonBlocking(requestRef, { status: 'Accepted' });
-    
-    // Also add user to participants list in room
-    const roomRef = doc(firestore, 'roomMatches', request.roomMatchId);
-    // This needs a way to get current participants and append.
-    // updateDocumentNonBlocking doesn't support arrayUnion, so this is more complex.
-    // For now, we just update the request status.
-    
-    toast({
-      title: 'Request Accepted',
-      description: `${user?.name} has been added to the room.`,
-    });
-  };
-
-  const handleReject = () => {
-    if (!firestore) return;
-    const requestRef = doc(firestore, 'requests', request.id);
-    updateDocumentNonBlocking(requestRef, { status: 'Rejected' });
-    toast({
-      title: 'Request Rejected',
-      description: `${user?.name}'s request has been rejected.`,
-      variant: 'destructive',
-    });
-  };
+function RequestItem({ request, user, onAssess, onAccept, onReject }: { request: JoinRequest; user: User | undefined, onAssess: (user: User) => void, onAccept: (request: JoinRequest, user: User) => void, onReject: (request: JoinRequest, user: User) => void }) {
 
   if (!user) {
     return <Skeleton className="h-16 w-full" />;
@@ -74,8 +44,8 @@ function RequestItem({ request, user, onAssess }: { request: JoinRequest; user: 
       </div>
       <div className="flex gap-2 self-end sm:self-center">
         <Button variant="outline" size="sm" onClick={() => onAssess(user)}><Sparkles className="h-4 w-4 mr-1" /> Assess</Button>
-        <Button variant="ghost" size="icon" className="h-9 w-9 text-green-600 hover:bg-green-100 hover:text-green-700" onClick={handleAccept}><UserCheck /></Button>
-        <Button variant="ghost" size="icon" className="h-9 w-9 text-red-600 hover:bg-red-100 hover:text-red-700" onClick={handleReject}><UserX /></Button>
+        <Button variant="ghost" size="icon" className="h-9 w-9 text-green-600 hover:bg-green-100 hover:text-green-700" onClick={() => onAccept(request, user)}><UserCheck /></Button>
+        <Button variant="ghost" size="icon" className="h-9 w-9 text-red-600 hover:bg-red-100 hover:text-red-700" onClick={() => onReject(request, user)}><UserX /></Button>
       </div>
     </li>
   );
@@ -122,7 +92,7 @@ function AssessmentDialog({ user, result, isLoading, open, onOpenChange }: { use
   );
 }
 
-export default function ReputationAssessment({ requests }: { requests: JoinRequest[] }) {
+export default function ReputationAssessment({ requests, room }: { requests: JoinRequest[], room: RoomMatch }) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [assessmentResult, setAssessmentResult] = useState<AssessPlayerReputationOutput | null>(null);
@@ -141,6 +111,44 @@ export default function ReputationAssessment({ requests }: { requests: JoinReque
     if (!users) return {};
     return users.reduce((acc, user) => ({...acc, [user.id]: user}), {} as Record<string, User>);
   }, [users]);
+  
+  const handleAccept = (request: JoinRequest, user: User) => {
+    if (!firestore) return;
+    
+    // Check if room is full
+    const maxParticipants = room.matchType === 'Solo' ? 1 : room.matchType === 'Duo' ? 2 : 4;
+    if (room.participants.length >= maxParticipants) {
+        toast({
+            title: 'Room is Full',
+            description: 'Cannot accept more participants.',
+            variant: 'destructive',
+        });
+        return;
+    }
+
+    const requestRef = doc(firestore, 'requests', request.id);
+    updateDocumentNonBlocking(requestRef, { status: 'Accepted' });
+    
+    const roomRef = doc(firestore, 'roomMatches', request.roomMatchId);
+    updateDocumentNonBlocking(roomRef, { participants: arrayUnion(user.id) });
+    
+    toast({
+      title: 'Request Accepted',
+      description: `${user.name} has been added to the room.`,
+    });
+  };
+
+  const handleReject = (request: JoinRequest, user: User) => {
+    if (!firestore) return;
+    const requestRef = doc(firestore, 'requests', request.id);
+    updateDocumentNonBlocking(requestRef, { status: 'Rejected' });
+    toast({
+      title: 'Request Rejected',
+      description: `${user.name}'s request has been rejected.`,
+      variant: 'destructive',
+    });
+  };
+
 
   const handleAssess = async (user: User) => {
     setSelectedUser(user);
@@ -187,7 +195,7 @@ export default function ReputationAssessment({ requests }: { requests: JoinReque
             <ScrollArea className="h-[250px] pr-3">
               <ul className="divide-y">
                 {pendingRequests.map(req => (
-                  <RequestItem key={req.id} request={req} user={usersById[req.userId]} onAssess={handleAssess} />
+                  <RequestItem key={req.id} request={req} user={usersById[req.userId]} onAssess={handleAssess} onAccept={handleAccept} onReject={handleReject} />
                 ))}
                 {isLoadingUsers && <Skeleton className="h-16 w-full" />}
               </ul>

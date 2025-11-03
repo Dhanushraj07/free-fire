@@ -13,7 +13,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
-import { collection, doc, query, where, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, query, where, serverTimestamp, arrayUnion } from 'firebase/firestore';
 
 import type { RoomMatch, User as UserType, JoinRequest, ChatMessage } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -24,7 +24,7 @@ import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import ReputationAssessment from './reputation-assessment';
-import { useDoc, useCollection, useUser, useFirestore, useMemoFirebase, addDocumentNonBlocking } from '@/firebase';
+import { useDoc, useCollection, useUser, useFirestore, useMemoFirebase, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMemo, useState } from 'react';
 
@@ -67,8 +67,13 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
   const requestsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'requests'), where('roomMatchId', '==', params.id)) : null, [firestore, params.id]);
   const { data: requests, isLoading: isLoadingRequests } = useCollection<JoinRequest>(requestsQuery);
 
-  const chatQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'chatMessages'), where('roomMatchId', '==', params.id)) : null, [firestore, params.id]);
-  const { data: chatMessages, isLoading: isLoadingChat } = useCollection<ChatMessage>(chatQuery);
+  const chatQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'chatMessages'), where('roomMatchId', '==', params.id), where('timestamp', '!=', null)) : null, [firestore, params.id]);
+  const { data: chatMessagesData, isLoading: isLoadingChat } = useCollection<ChatMessage>(chatQuery);
+    
+  const chatMessages = useMemo(() => {
+    if (!chatMessagesData) return [];
+    return [...chatMessagesData].sort((a, b) => a.timestamp.seconds - b.timestamp.seconds);
+  }, [chatMessagesData]);
 
   const [chatInput, setChatInput] = useState('');
 
@@ -213,7 +218,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
                     </div>
                 </ScrollArea>
                 <div className="mt-4 flex gap-2">
-                    <Input placeholder="Type a message..." value={chatInput} onChange={(e) => setChatInput(e.target.value)} />
+                    <Input placeholder="Type a message..." value={chatInput} onChange={(e) => setChatInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && handleSendChatMessage()}/>
                     <Button onClick={handleSendChatMessage}>Send</Button>
                 </div>
               </CardContent>
@@ -225,7 +230,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
         <div className="space-y-6">
             <Card>
               <CardHeader>
-                  <CardTitle>Participants ({participants?.length ?? 0})</CardTitle>
+                  <CardTitle>Participants ({participants?.length ?? 0}/{room.matchType === 'Solo' ? 1 : room.matchType === 'Duo' ? 2 : 4})</CardTitle>
               </CardHeader>
               <CardContent>
                   <ul className="space-y-3">
@@ -240,7 +245,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
               </CardContent>
             </Card>
 
-            {userRole === 'owner' && <ReputationAssessment requests={requests || []} />}
+            {userRole === 'owner' && <ReputationAssessment requests={requests || []} room={room}/>}
 
             {userRole === 'visitor' && (
                 <Card className="bg-primary/10 border-primary/20">
@@ -263,6 +268,17 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
                     </CardHeader>
                     <CardContent>
                         <p className="text-amber-700">Your request to join is pending. The room owner will review it shortly.</p>
+                    </CardContent>
+                </Card>
+            )}
+
+             {userRole === 'participant' && room.userId !== authUser?.uid && (
+                <Card className="bg-green-500/10 border-green-500/20">
+                     <CardHeader>
+                        <CardTitle className="text-green-600">You're In!</CardTitle>
+                    </CardHeader>
+                    <CardContent>
+                        <p className="text-green-700">You are a participant in this match. Good luck!</p>
                     </CardContent>
                 </Card>
             )}
