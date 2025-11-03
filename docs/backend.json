@@ -1,0 +1,266 @@
+{
+  "entities": {
+    "User": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "User",
+      "type": "object",
+      "description": "Represents a user of the SquadMatch Arena application.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the user."
+        },
+        "email": {
+          "type": "string",
+          "description": "User's email address.",
+          "format": "email"
+        },
+        "username": {
+          "type": "string",
+          "description": "User's display name."
+        },
+        "profileId": {
+          "type": "string",
+          "description": "User's in-game profile ID."
+        },
+        "verificationProofUrl": {
+          "type": "string",
+          "description": "URL of the user's verification proof.",
+          "format": "uri"
+        },
+        "reputationScore": {
+          "type": "number",
+          "description": "User's reputation score."
+        },
+        "verificationBadge": {
+          "type": "boolean",
+          "description": "Indicates if the user has a verification badge."
+        }
+      },
+      "required": [
+        "id",
+        "email",
+        "username",
+        "profileId",
+        "verificationProofUrl",
+        "reputationScore",
+        "verificationBadge"
+      ]
+    },
+    "RoomMatch": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "RoomMatch",
+      "type": "object",
+      "description": "Represents a room match created by a user.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the room match."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the User who created the room match. (Relationship: User 1:N RoomMatch)"
+        },
+        "gameName": {
+          "type": "string",
+          "description": "Name of the game for the room match."
+        },
+        "roomId": {
+          "type": "string",
+          "description": "ID of the in-game room."
+        },
+        "matchType": {
+          "type": "string",
+          "description": "Type of match (solo, duo, squad)."
+        },
+        "region": {
+          "type": "string",
+          "description": "Region for the room match."
+        },
+        "skillLevel": {
+          "type": "string",
+          "description": "Skill level required for the room match."
+        },
+        "startTime": {
+          "type": "string",
+          "description": "Start time of the room match.",
+          "format": "date-time"
+        },
+        "password": {
+          "type": "string",
+          "description": "Encrypted password for the room."
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "gameName",
+        "roomId",
+        "matchType",
+        "region",
+        "skillLevel",
+        "startTime",
+        "password"
+      ]
+    },
+    "RequestToJoin": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "RequestToJoin",
+      "type": "object",
+      "description": "Represents a request to join a room match.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the request."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the User sending the request. (Relationship: User 1:N RequestToJoin)"
+        },
+        "roomMatchId": {
+          "type": "string",
+          "description": "Reference to the RoomMatch being requested. (Relationship: RoomMatch 1:N RequestToJoin)"
+        },
+        "status": {
+          "type": "string",
+          "description": "Status of the request (pending, accepted, rejected)."
+        },
+        "requestTime": {
+          "type": "string",
+          "description": "Time the request was made.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "roomMatchId",
+        "status",
+        "requestTime"
+      ]
+    },
+    "ChatMessage": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "ChatMessage",
+      "type": "object",
+      "description": "Represents a chat message within a room match.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier for the chat message."
+        },
+        "userId": {
+          "type": "string",
+          "description": "Reference to the User sending the message. (Relationship: User 1:N ChatMessage)"
+        },
+        "roomMatchId": {
+          "type": "string",
+          "description": "Reference to the RoomMatch the message belongs to. (Relationship: RoomMatch 1:N ChatMessage)"
+        },
+        "message": {
+          "type": "string",
+          "description": "Content of the chat message."
+        },
+        "timestamp": {
+          "type": "string",
+          "description": "Timestamp of the message.",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "roomMatchId",
+        "message",
+        "timestamp"
+      ]
+    }
+  },
+  "auth": {
+    "providers": [
+      "password",
+      "anonymous"
+    ]
+  },
+  "firestore": {
+    "structure": [
+      {
+        "path": "/users/{userId}",
+        "definition": {
+          "entityName": "User",
+          "schema": {
+            "$ref": "#/backend/entities/User"
+          },
+          "description": "Stores user profiles. Path-based ownership is used for simple security rules.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/users/{userId}/roomMatches/{roomMatchId}",
+        "definition": {
+          "entityName": "RoomMatch",
+          "schema": {
+            "$ref": "#/backend/entities/RoomMatch"
+          },
+          "description": "Stores room matches created by specific users. The 'userId' is embedded in the path, enforcing ownership.",
+          "params": [
+            {
+              "name": "userId",
+              "description": "The unique identifier for the user."
+            },
+            {
+              "name": "roomMatchId",
+              "description": "The unique identifier for the room match."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/roomMatches/{roomMatchId}/requests/{requestId}",
+        "definition": {
+          "entityName": "RequestToJoin",
+          "schema": {
+            "$ref": "#/backend/entities/RequestToJoin"
+          },
+          "description": "Stores requests to join a specific room match. Includes userId and roomMatchId.",
+          "params": [
+            {
+              "name": "roomMatchId",
+              "description": "The unique identifier for the room match."
+            },
+            {
+              "name": "requestId",
+              "description": "The unique identifier for the request."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/roomMatches/{roomMatchId}/chatMessages/{chatMessageId}",
+        "definition": {
+          "entityName": "ChatMessage",
+          "schema": {
+            "$ref": "#/backend/entities/ChatMessage"
+          },
+          "description": "Stores chat messages for a specific room match. Includes userId and roomMatchId.",
+          "params": [
+            {
+              "name": "roomMatchId",
+              "description": "The unique identifier for the room match."
+            },
+            {
+              "name": "chatMessageId",
+              "description": "The unique identifier for the chat message."
+            }
+          ]
+        }
+      }
+    ],
+    "reasoning": "The Firestore data structure is designed to ensure security, scalability, and ease of debugging, in accordance with the defined principles. It prioritizes Authorization Independence by denormalizing relevant authorization data, eliminating the need for `get()` calls in security rules. This is achieved through structural segregation, where collections are designed with a homogeneous security posture. Access modeling is implemented for standardization using path-based ownership for private user data and membership maps for collaborative entities. This design supports secure `list` operations and adheres to structural invariants.\n\nSpecifically:\n\n*   `/users/{userId}`: Stores user profiles. This collection uses path-based ownership, making security rules straightforward.\n*   `/users/{userId}/roomMatches/{roomMatchId}`: Stores room matches created by specific users. The `userId` is embedded in the path, which naturally enforces ownership, eliminating complex authorization logic. This follows hierarchical path conventions for user-owned data.\n*   `/roomMatches/{roomMatchId}/requests/{requestId}`: Stores requests to join a specific room match. While `/roomMatches` collection is not directly used, this follows from the hierarchical structure. The `userId` making the request and `roomMatchId` is contained within each request document, meaning the security rules can validate ownership without complex `get()` operations.\n*   `/roomMatches/{roomMatchId}/chatMessages/{chatMessageId}`: Stores chat messages for a specific room match. The `roomMatchId` is embedded in the path, making it simple to secure these messages. The `userId` posting the message and `roomMatchId` is contained within each chat message document, meaning the security rules can validate ownership without complex `get()` operations."
+  }
+}

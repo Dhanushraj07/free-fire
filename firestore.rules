@@ -1,0 +1,104 @@
+/**
+ * @fileoverview Firestore Security Rules for SquadMatch Arena.
+ *
+ * Core Philosophy:
+ * This ruleset enforces a strict user-ownership model for user profiles and room matches
+ * combined with open access to room match requests and chat messages.
+ *
+ * Data Structure:
+ * - /users/{userId}: Stores user profiles, accessible only to the owning user.
+ * - /users/{userId}/roomMatches/{roomMatchId}: Stores room matches created by a specific user, accessible only to the owning user.
+ * - /roomMatches/{roomMatchId}/requests/{requestId}: Stores requests to join room matches, accessible to all.
+ * - /roomMatches/{roomMatchId}/chatMessages/{chatMessageId}: Stores chat messages for room matches, accessible to all.
+ *
+ * Key Security Decisions:
+ * - Users can only read and write their own profile data and their own room matches.
+ * - Anyone can create, read, update or delete requests to join a room match.
+ * - Anyone can create, read, update or delete chat messages for a room match.
+ * - User listing is disallowed.
+ *
+ * Denormalization for Authorization:
+ * - RoomMatch documents are stored as subcollections of the user that created them,
+ *   allowing direct ownership checks based on the path. The userId is also stored within the roomMatch document as `userId`.
+ */
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    /**
+     * @description Secures user profiles, allowing only the owning user to read and write their data.
+     * @path /users/{userId}
+     * @allow (create, update, delete, get, list) if the request is made by the user with matching {userId}.
+     * @deny (create, update, delete, get, list) if the request is made by a different user or unauthenticated user.
+     * @principle Enforces document ownership for writes.
+     */
+    match /users/{userId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return isSignedIn() && request.auth.uid == userId;
+      }
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+
+      allow get: if isOwner(userId);
+      allow list: if false; // User listing is not allowed.
+      allow create: if isOwner(userId) && request.resource.data.id == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.id == resource.data.id;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Secures room matches created by a user, allowing only the owning user to read and write their room matches.
+     * @path /users/{userId}/roomMatches/{roomMatchId}
+     * @allow (create, update, delete, get, list) if the request is made by the user with matching {userId}.
+     * @deny (create, update, delete, get, list) if the request is made by a different user or unauthenticated user.
+     * @principle Enforces document ownership for writes.
+     */
+    match /users/{userId}/roomMatches/{roomMatchId} {
+      function isSignedIn() {
+        return request.auth != null;
+      }
+
+      function isOwner(userId) {
+        return isSignedIn() && request.auth.uid == userId;
+      }
+
+      function isExistingOwner(userId) {
+        return isOwner(userId) && resource != null;
+      }
+
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId) && request.resource.data.userId == userId;
+      allow update: if isExistingOwner(userId) && request.resource.data.userId == resource.data.userId;
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Secures requests to join a room match, allowing any user to create, read, update and delete requests.
+     * @path /roomMatches/{roomMatchId}/requests/{requestId}
+     * @allow (create, update, delete, get, list) if true.
+     * @deny None.
+     * @principle Allows open access to requests.
+     */
+    match /roomMatches/{roomMatchId}/requests/{requestId} {
+      allow get, list, create, update, delete: if true;
+    }
+
+    /**
+     * @description Secures chat messages for a room match, allowing any user to create, read, update and delete chat messages.
+     * @path /roomMatches/{roomMatchId}/chatMessages/{chatMessageId}
+     * @allow (create, update, delete, get, list) if true.
+     * @deny None.
+     * @principle Allows open access to chat messages.
+     */
+    match /roomMatches/{roomMatchId}/chatMessages/{chatMessageId} {
+      allow get, list, create, update, delete: if true;
+    }
+  }
+}
