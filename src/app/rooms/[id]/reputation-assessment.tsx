@@ -1,0 +1,173 @@
+'use client';
+import { useState } from 'react';
+import { Shield, UserCheck, UserX, Sparkles } from 'lucide-react';
+import { formatDistanceToNow } from 'date-fns';
+
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from '@/components/ui/dialog';
+import { assessPlayerReputation, AssessPlayerReputationOutput } from '@/ai/flows/matchmaking-reputation-tool';
+import type { JoinRequest, User } from '@/lib/types';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useToast } from '@/hooks/use-toast';
+
+function RequestItem({ request, onAssess }: { request: JoinRequest; onAssess: (user: User) => void }) {
+  const { toast } = useToast();
+
+  const handleAccept = () => {
+    toast({
+      title: 'Request Accepted',
+      description: `${request.user.name} has been added to the room.`,
+    });
+  };
+
+  const handleReject = () => {
+    toast({
+      title: 'Request Rejected',
+      description: `${request.user.name}'s request has been rejected.`,
+      variant: 'destructive',
+    });
+  };
+
+  return (
+    <li className="flex flex-col sm:flex-row items-start sm:items-center gap-4 py-3">
+      <div className="flex items-center flex-grow">
+        <Avatar className="h-10 w-10 mr-3">
+          <AvatarImage src={request.user.avatarUrl} />
+          <AvatarFallback>{request.user.name.charAt(0)}</AvatarFallback>
+        </Avatar>
+        <div>
+          <div className="font-semibold">{request.user.name}</div>
+          <div className="text-xs text-muted-foreground">
+            Sent {formatDistanceToNow(request.createdAt, { addSuffix: true })}
+          </div>
+        </div>
+      </div>
+      <div className="flex gap-2 self-end sm:self-center">
+        <Button variant="outline" size="sm" onClick={() => onAssess(request.user)}><Sparkles className="h-4 w-4 mr-1" /> Assess</Button>
+        <Button variant="ghost" size="icon" className="h-9 w-9 text-green-600 hover:bg-green-100 hover:text-green-700" onClick={handleAccept}><UserCheck /></Button>
+        <Button variant="ghost" size="icon" className="h-9 w-9 text-red-600 hover:bg-red-100 hover:text-red-700" onClick={handleReject}><UserX /></Button>
+      </div>
+    </li>
+  );
+}
+
+function AssessmentDialog({ user, result, isLoading, open, onOpenChange }: { user: User | null; result: AssessPlayerReputationOutput | null; isLoading: boolean; open: boolean; onOpenChange: (open: boolean) => void; }) {
+  if (!user) return null;
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2"><Sparkles /> AI Reputation Assessment</DialogTitle>
+          <DialogDescription>
+            AI-powered risk analysis for {user.name}.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="py-4 space-y-4">
+          {isLoading ? (
+            <div className="space-y-4">
+                <Skeleton className="h-4 w-1/3" />
+                <Skeleton className="h-12 w-full" />
+                <Skeleton className="h-4 w-1/3" />
+                <Skeleton className="h-12 w-full" />
+            </div>
+          ) : result ? (
+            <>
+              <div>
+                <h4 className="font-semibold mb-1">Risk Assessment</h4>
+                <p className="text-sm text-muted-foreground">{result.riskAssessment}</p>
+              </div>
+              <div>
+                <h4 className="font-semibold mb-1">Recommendation</h4>
+                <p className="text-sm text-muted-foreground">{result.recommendation}</p>
+              </div>
+            </>
+          ) : <p>Could not load assessment.</p>}
+        </div>
+        <DialogFooter>
+          <Button onClick={() => onOpenChange(false)}>Close</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default function ReputationAssessment({ requests }: { requests: JoinRequest[] }) {
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [selectedUser, setSelectedUser] = useState<User | null>(null);
+  const [assessmentResult, setAssessmentResult] = useState<AssessPlayerReputationOutput | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const { toast } = useToast();
+
+  const handleAssess = async (user: User) => {
+    setSelectedUser(user);
+    setIsDialogOpen(true);
+    setIsLoading(true);
+    setAssessmentResult(null);
+
+    const playerProfileDetails = `
+      Player Name: ${user.name}
+      Reputation Score: ${user.reputationScore}/100
+      Verification Status: ${user.isVerified ? 'Verified' : 'Not Verified'}
+      Region: ${user.region}
+    `;
+
+    try {
+      const result = await assessPlayerReputation({ playerProfileDetails });
+      setAssessmentResult(result);
+    } catch (error) {
+      console.error('Error assessing reputation:', error);
+       toast({
+        title: 'Assessment Failed',
+        description: 'The AI assessment could not be completed at this time.',
+        variant: 'destructive'
+      });
+      setIsDialogOpen(false);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center">
+            <Shield className="mr-2 h-6 w-6" />
+            Join Requests ({requests.length})
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          {requests.length > 0 ? (
+            <ScrollArea className="h-[250px] pr-3">
+              <ul className="divide-y">
+                {requests.map(req => (
+                  <RequestItem key={req.id} request={req} onAssess={handleAssess} />
+                ))}
+              </ul>
+            </ScrollArea>
+          ) : (
+            <p className="text-sm text-muted-foreground text-center py-8">No pending join requests.</p>
+          )}
+        </CardContent>
+      </Card>
+      <AssessmentDialog
+        user={selectedUser}
+        result={assessmentResult}
+        isLoading={isLoading}
+        open={isDialogOpen}
+        onOpenChange={setIsDialogOpen}
+      />
+    </>
+  );
+}
