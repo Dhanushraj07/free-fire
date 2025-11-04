@@ -165,6 +165,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
 
   if (!room) {
     notFound();
+    return null; // <-- FIX: Add this line to make the code path explicitly terminate for the parser.
   }
 
   const showPassword = userRole === 'owner' || userRole === 'participant';
@@ -265,7 +266,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
         <div className="space-y-6">
             <Card>
               <CardHeader>
-                  <CardTitle>Participants ({room.participants?.length ?? 0}/{room.matchType === 'Solo' ? 1 : room.matchType === 'Duo' ? 2 : 4})</CardTitle>
+                  <CardTitle>Participants ({(room.participants?.length || 0)}/{room.matchType === 'Solo' ? 1 : room.matchType === 'Duo' ? 2 : 4})</CardTitle>
               </CardHeader>
               <CardContent>
                   <ul className="space-y-3">
@@ -311,7 +312,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
                 <Card className="bg-green-500/10 border-green-500/20">
                      <CardHeader>
                         <CardTitle className="text-green-600">You're In!</CardTitle>
-                    </Header>
+                    </CardHeader>
                     <CardContent>
                         <p className="text-green-700">You are a participant in this match. Good luck!</p>
                     </CardContent>
