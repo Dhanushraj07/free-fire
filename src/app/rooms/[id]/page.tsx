@@ -55,7 +55,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
   const roomRef = useMemoFirebase(() => {
     if (!firestore) return null;
     return doc(firestore, 'roomMatches', params.id);
-  }, [firestore, params]);
+  }, [firestore, params.id]);
   const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
 
   const ownerRef = useMemoFirebase(() => {
@@ -73,13 +73,13 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
   const requestsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(collection(firestore, 'requests'), where('roomMatchId', '==', params.id));
-  }, [firestore, params]);
+  }, [firestore, params.id]);
   const { data: requests, isLoading: isLoadingRequests } = useCollection<JoinRequest>(requestsQuery);
 
   const chatQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(collection(firestore, 'chatMessages'), where('roomMatchId', '==', params.id), where('timestamp', '!=', null));
-  }, [firestore, params]);
+  }, [firestore, params.id]);
   const { data: chatMessagesData, isLoading: isLoadingChat } = useCollection<ChatMessage>(chatQuery);
     
   const chatMessages = useMemo(() => {
@@ -136,8 +136,8 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
     const requestRef = doc(firestore, 'requests', request.id);
     updateDocumentNonBlocking(requestRef, { status: 'Accepted' });
     
-    const roomRef = doc(firestore, 'roomMatches', request.roomMatchId);
-    updateDocumentNonBlocking(roomRef, { participants: arrayUnion(user.id) });
+    const roomRefDoc = doc(firestore, 'roomMatches', request.roomMatchId);
+    updateDocumentNonBlocking(roomRefDoc, { participants: arrayUnion(user.id) });
   };
 
   const handleReject = (request: JoinRequest) => {
