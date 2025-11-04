@@ -89,8 +89,10 @@ function RoomCard({ room }: { room: RoomMatch }) {
                     {owner.isVerified && <ShieldCheck className="h-4 w-4 ml-1.5 text-accent-foreground fill-accent" />}
                 </div>
             </div>
-            <Link href={`/rooms/${room.id}`} passHref>
-              <Button size="sm">View Details</Button>
+            <Link href={`/rooms/${room.id}`} passHref legacyBehavior>
+              <Button asChild size="sm">
+                <a>View Details</a>
+              </Button>
             </Link>
         </div>
       </CardFooter>
