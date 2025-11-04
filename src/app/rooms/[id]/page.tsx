@@ -13,7 +13,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
-import { collection, doc, query, where, serverTimestamp } from 'firebase/firestore';
+import { collection, doc, query, where, serverTimestamp, arrayUnion } from 'firebase/firestore';
 
 import type { RoomMatch, User as UserType, JoinRequest, ChatMessage } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -48,12 +48,11 @@ function InfoPill({ icon: Icon, label }: { icon: React.ElementType, label: strin
 type UserRole = 'owner' | 'participant' | 'requester' | 'visitor';
 
 export default function RoomDetailsPage({ params }: { params: { id: string }}) {
-  const { id } = params;
   const firestore = useFirestore();
   const { user: authUser } = useUser();
   const router = useRouter();
 
-  const roomRef = useMemoFirebase(() => firestore ? doc(firestore, 'roomMatches', id) : null, [firestore, id]);
+  const roomRef = useMemoFirebase(() => firestore ? doc(firestore, 'roomMatches', params.id) : null, [firestore, params]);
   const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
 
   const ownerRef = useMemoFirebase(() => firestore && room ? doc(firestore, 'users', room.userId) : null, [firestore, room]);
@@ -65,10 +64,10 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
   }, [firestore, room]);
   const { data: participants, isLoading: isLoadingParticipants } = useCollection<UserType>(participantsQuery);
 
-  const requestsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'requests'), where('roomMatchId', '==', id)) : null, [firestore, id]);
+  const requestsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'requests'), where('roomMatchId', '==', params.id)) : null, [firestore, params]);
   const { data: requests, isLoading: isLoadingRequests } = useCollection<JoinRequest>(requestsQuery);
 
-  const chatQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'chatMessages'), where('roomMatchId', '==', id), where('timestamp', '!=', null)) : null, [firestore, id]);
+  const chatQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'chatMessages'), where('roomMatchId', '==', params.id), where('timestamp', '!=', null)) : null, [firestore, params]);
   const { data: chatMessagesData, isLoading: isLoadingChat } = useCollection<ChatMessage>(chatQuery);
     
   const chatMessages = useMemo(() => {
@@ -301,7 +300,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
                 <Card className="bg-green-500/10 border-green-500/20">
                      <CardHeader>
                         <CardTitle className="text-green-600">You're In!</CardTitle>
-                    </CardHeader>
+                    </Header>
                     <CardContent>
                         <p className="text-green-700">You are a participant in this match. Good luck!</p>
                     </CardContent>
