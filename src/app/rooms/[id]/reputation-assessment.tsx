@@ -95,7 +95,7 @@ function AssessmentDialog({ user, result, isLoading, open, onOpenChange }: { use
   );
 }
 
-export default function ReputationAssessment({ requests, room }: { requests: JoinRequest[], room: RoomMatch }) {
+export default function ReputationAssessment({ requests, room, onAccept, onReject }: { requests: JoinRequest[], room: RoomMatch, onAccept: (request: JoinRequest, user: User) => void; onReject: (request: JoinRequest) => void; }) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [assessmentResult, setAssessmentResult] = useState<AssessPlayerReputationOutput | null>(null);
@@ -106,25 +106,7 @@ export default function ReputationAssessment({ requests, room }: { requests: Joi
   const pendingRequests = useMemo(() => requests.filter(r => r.status === 'Pending'), [requests]);
   
   const handleAccept = (request: JoinRequest, user: User) => {
-    if (!firestore) return;
-    
-    // Check if room is full
-    const maxParticipants = room.matchType === 'Solo' ? 1 : room.matchType === 'Duo' ? 2 : 4;
-    if (room.participants.length >= maxParticipants) {
-        toast({
-            title: 'Room is Full',
-            description: 'Cannot accept more participants.',
-            variant: 'destructive',
-        });
-        return;
-    }
-
-    const requestRef = doc(firestore, 'requests', request.id);
-    updateDocumentNonBlocking(requestRef, { status: 'Accepted' });
-    
-    const roomRef = doc(firestore, 'roomMatches', request.roomMatchId);
-    updateDocumentNonBlocking(roomRef, { participants: arrayUnion(user.id) });
-    
+    onAccept(request, user);
     toast({
       title: 'Request Accepted',
       description: `${user.name} has been added to the room.`,
@@ -132,9 +114,7 @@ export default function ReputationAssessment({ requests, room }: { requests: Joi
   };
 
   const handleReject = (request: JoinRequest, user: User) => {
-    if (!firestore) return;
-    const requestRef = doc(firestore, 'requests', request.id);
-    updateDocumentNonBlocking(requestRef, { status: 'Rejected' });
+    onReject(request);
     toast({
       title: 'Request Rejected',
       description: `${user.name}'s request has been rejected.`,
@@ -186,7 +166,7 @@ export default function ReputationAssessment({ requests, room }: { requests: Joi
             <ScrollArea className="h-[250px] pr-3">
               <ul className="divide-y">
                 {pendingRequests.map(req => (
-                  <RequestItem key={req.id} request={req} onAssess={handleAssess} onAccept={handleAccept} onReject={handleReject} />
+                  <RequestItem key={req.id} request={req} onAssess={handleAssess} onAccept={handleAccept} onReject={(request, user) => handleReject(request, user)} />
                 ))}
               </ul>
             </ScrollArea>

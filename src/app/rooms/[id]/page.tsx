@@ -13,7 +13,7 @@ import {
   MessageSquare
 } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
-import { collection, doc, query, where, serverTimestamp, arrayUnion } from 'firebase/firestore';
+import { collection, doc, query, where, serverTimestamp } from 'firebase/firestore';
 
 import type { RoomMatch, User as UserType, JoinRequest, ChatMessage } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -133,6 +133,30 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
     setChatInput('');
   }
 
+  const handleAccept = (request: JoinRequest, user: UserType) => {
+    if (!firestore) return;
+    
+    // Check if room is full
+    const maxParticipants = room.matchType === 'Solo' ? 1 : room.matchType === 'Duo' ? 2 : 4;
+    if ((room.participants || []).length >= maxParticipants) {
+        alert('Room is Full. Cannot accept more participants.');
+        return;
+    }
+
+    const requestRef = doc(firestore, 'requests', request.id);
+    updateDocumentNonBlocking(requestRef, { status: 'Accepted' });
+    
+    const roomRef = doc(firestore, 'roomMatches', request.roomMatchId);
+    updateDocumentNonBlocking(roomRef, { participants: arrayUnion(user.id) });
+  };
+
+  const handleReject = (request: JoinRequest) => {
+    if (!firestore) return;
+    const requestRef = doc(firestore, 'requests', request.id);
+    updateDocumentNonBlocking(requestRef, { status: 'Rejected' });
+  };
+
+
   const showPassword = userRole === 'owner' || userRole === 'participant';
 
   return (
@@ -231,7 +255,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
         <div className="space-y-6">
             <Card>
               <CardHeader>
-                  <CardTitle>Participants ({participants?.length ?? 0}/{room.matchType === 'Solo' ? 1 : room.matchType === 'Duo' ? 2 : 4})</CardTitle>
+                  <CardTitle>Participants ({room.participants?.length ?? 0}/{room.matchType === 'Solo' ? 1 : room.matchType === 'Duo' ? 2 : 4})</CardTitle>
               </CardHeader>
               <CardContent>
                   <ul className="space-y-3">
@@ -246,7 +270,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
               </CardContent>
             </Card>
 
-            {userRole === 'owner' && <ReputationAssessment requests={requests || []} room={room}/>}
+            {userRole === 'owner' && <ReputationAssessment requests={requests || []} room={room} onAccept={handleAccept} onReject={handleReject}/>}
 
             {userRole === 'visitor' && (
                 <Card className="bg-primary/10 border-primary/20">
