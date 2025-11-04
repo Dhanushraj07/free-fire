@@ -1,6 +1,6 @@
 'use client';
 
-import { useUser, useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { useUser, useFirestore, useDoc, useCollection, useMemoFirebase } from '@/firebase';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -10,8 +10,8 @@ import { Separator } from '@/components/ui/separator';
 import { Badge } from '@/components/ui/badge';
 import Link from 'next/link';
 import { format } from 'date-fns';
-import { collection, query, where } from 'firebase/firestore';
-import type { RoomMatch } from '@/lib/types';
+import { collection, query, where, doc } from 'firebase/firestore';
+import type { RoomMatch, User as UserType } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useRouter } from 'next/navigation';
 
@@ -20,12 +20,11 @@ export default function ProfilePage() {
     const firestore = useFirestore();
     const router = useRouter();
 
-    const userQuery = useMemoFirebase(() => {
+    const userDocRef = useMemoFirebase(() => {
         if (!firestore || !authUser) return null;
-        return query(collection(firestore, 'users'), where('id', '==', authUser.uid));
+        return doc(firestore, 'users', authUser.uid);
     }, [firestore, authUser]);
-    const { data: userData, isLoading: isUserDataLoading } = useCollection(userQuery);
-    const user = userData?.[0];
+    const { data: user, isLoading: isUserDataLoading } = useDoc<UserType>(userDocRef);
 
     const userOwnedRoomsQuery = useMemoFirebase(() => {
         if (!firestore || !authUser) return null;
@@ -33,7 +32,7 @@ export default function ProfilePage() {
     }, [firestore, authUser]);
     const { data: userOwnedRooms, isLoading: areRoomsLoading } = useCollection<RoomMatch>(userOwnedRoomsQuery);
 
-    if (isUserLoading || isUserDataLoading) {
+    if (isUserLoading || (authUser && isUserDataLoading)) {
         return (
             <div className="container mx-auto max-w-4xl px-4 py-12">
                 <Skeleton className="h-48 w-full" />
@@ -51,7 +50,7 @@ export default function ProfilePage() {
     }
     
     if (!user) {
-        return <div className="container mx-auto max-w-4xl px-4 py-12 text-center">User profile not found.</div>
+        return <div className="container mx-auto max-w-4xl px-4 py-12 text-center">User profile not found. It might still be creating. Try refreshing.</div>
     }
 
     return (
