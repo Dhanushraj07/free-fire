@@ -52,10 +52,16 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
   const { user: authUser } = useUser();
   const router = useRouter();
 
-  const roomRef = useMemoFirebase(() => firestore ? doc(firestore, 'roomMatches', params.id) : null, [firestore, params]);
+  const roomRef = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return doc(firestore, 'roomMatches', params.id);
+  }, [firestore, params]);
   const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
 
-  const ownerRef = useMemoFirebase(() => firestore && room ? doc(firestore, 'users', room.userId) : null, [firestore, room]);
+  const ownerRef = useMemoFirebase(() => {
+    if (!firestore || !room) return null;
+    return doc(firestore, 'users', room.userId);
+  }, [firestore, room]);
   const { data: owner, isLoading: isLoadingOwner } = useDoc<UserType>(ownerRef);
 
   const participantsQuery = useMemoFirebase(() => {
@@ -64,10 +70,16 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
   }, [firestore, room]);
   const { data: participants, isLoading: isLoadingParticipants } = useCollection<UserType>(participantsQuery);
 
-  const requestsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'requests'), where('roomMatchId', '==', params.id)) : null, [firestore, params]);
+  const requestsQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return query(collection(firestore, 'requests'), where('roomMatchId', '==', params.id));
+  }, [firestore, params]);
   const { data: requests, isLoading: isLoadingRequests } = useCollection<JoinRequest>(requestsQuery);
 
-  const chatQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'chatMessages'), where('roomMatchId', '==', params.id), where('timestamp', '!=', null)) : null, [firestore, params]);
+  const chatQuery = useMemoFirebase(() => {
+    if (!firestore) return null;
+    return query(collection(firestore, 'chatMessages'), where('roomMatchId', '==', params.id), where('timestamp', '!=', null));
+  }, [firestore, params]);
   const { data: chatMessagesData, isLoading: isLoadingChat } = useCollection<ChatMessage>(chatQuery);
     
   const chatMessages = useMemo(() => {
@@ -86,27 +98,6 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
   }, [authUser, room, requests]);
 
   const isLoading = isLoadingRoom || isLoadingOwner || isLoadingParticipants || isLoadingRequests || isLoadingChat;
-
-  if (isLoading) {
-    return (
-        <div className="container mx-auto max-w-5xl px-4 py-8">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-                <div className="md:col-span-2 space-y-6">
-                    <Skeleton className="h-64 w-full" />
-                    <Skeleton className="h-80 w-full" />
-                </div>
-                <div className="space-y-6">
-                    <Skeleton className="h-48 w-full" />
-                    <Skeleton className="h-64 w-full" />
-                </div>
-            </div>
-        </div>
-    )
-  }
-
-  if (!room) {
-    notFound();
-  }
 
   const handleRequestToJoin = () => {
     if (!firestore || !authUser || !room) return;
@@ -133,7 +124,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
   }
 
   const handleAccept = (request: JoinRequest, user: UserType) => {
-    if (!firestore) return;
+    if (!firestore || !room) return;
     
     // Check if room is full
     const maxParticipants = room.matchType === 'Solo' ? 1 : room.matchType === 'Duo' ? 2 : 4;
@@ -155,6 +146,26 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
     updateDocumentNonBlocking(requestRef, { status: 'Rejected' });
   };
 
+  if (isLoading) {
+    return (
+        <div className="container mx-auto max-w-5xl px-4 py-8">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                <div className="md:col-span-2 space-y-6">
+                    <Skeleton className="h-64 w-full" />
+                    <Skeleton className="h-80 w-full" />
+                </div>
+                <div className="space-y-6">
+                    <Skeleton className="h-48 w-full" />
+                    <Skeleton className="h-64 w-full" />
+                </div>
+            </div>
+        </div>
+    );
+  }
+
+  if (!room) {
+    notFound();
+  }
 
   const showPassword = userRole === 'owner' || userRole === 'participant';
 
