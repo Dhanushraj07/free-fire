@@ -48,11 +48,12 @@ function InfoPill({ icon: Icon, label }: { icon: React.ElementType, label: strin
 type UserRole = 'owner' | 'participant' | 'requester' | 'visitor';
 
 export default function RoomDetailsPage({ params }: { params: { id: string }}) {
+  const { id } = params;
   const firestore = useFirestore();
   const { user: authUser } = useUser();
   const router = useRouter();
 
-  const roomRef = useMemoFirebase(() => firestore ? doc(firestore, 'roomMatches', params.id) : null, [firestore, params.id]);
+  const roomRef = useMemoFirebase(() => firestore ? doc(firestore, 'roomMatches', id) : null, [firestore, id]);
   const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
 
   const ownerRef = useMemoFirebase(() => firestore && room ? doc(firestore, 'users', room.userId) : null, [firestore, room]);
@@ -64,10 +65,10 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
   }, [firestore, room]);
   const { data: participants, isLoading: isLoadingParticipants } = useCollection<UserType>(participantsQuery);
 
-  const requestsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'requests'), where('roomMatchId', '==', params.id)) : null, [firestore, params.id]);
+  const requestsQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'requests'), where('roomMatchId', '==', id)) : null, [firestore, id]);
   const { data: requests, isLoading: isLoadingRequests } = useCollection<JoinRequest>(requestsQuery);
 
-  const chatQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'chatMessages'), where('roomMatchId', '==', params.id), where('timestamp', '!=', null)) : null, [firestore, params.id]);
+  const chatQuery = useMemoFirebase(() => firestore ? query(collection(firestore, 'chatMessages'), where('roomMatchId', '==', id), where('timestamp', '!=', null)) : null, [firestore, id]);
   const { data: chatMessagesData, isLoading: isLoadingChat } = useCollection<ChatMessage>(chatQuery);
     
   const chatMessages = useMemo(() => {
