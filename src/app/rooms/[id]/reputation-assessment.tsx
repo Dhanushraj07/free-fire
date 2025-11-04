@@ -2,7 +2,6 @@
 import { useState, useMemo } from 'react';
 import { Shield, UserCheck, UserX, Sparkles } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { collection, doc, where, query, arrayUnion } from 'firebase/firestore';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -20,7 +19,7 @@ import { assessPlayerReputation, AssessPlayerReputationOutput } from '@/ai/flows
 import type { JoinRequest, RoomMatch, User } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
-import { useCollection, useDoc, useFirestore, useMemoFirebase, updateDocumentNonBlocking } from '@/firebase';
+import { useDoc, useFirestore, useMemoFirebase } from '@/firebase';
 
 function RequestItem({ request, onAssess, onAccept, onReject }: { request: JoinRequest; onAssess: (user: User) => void, onAccept: (request: JoinRequest, user: User) => void, onReject: (request: JoinRequest, user: User) => void }) {
   const firestore = useFirestore();
@@ -101,7 +100,6 @@ export default function ReputationAssessment({ requests, room, onAccept, onRejec
   const [assessmentResult, setAssessmentResult] = useState<AssessPlayerReputationOutput | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const { toast } = useToast();
-  const firestore = useFirestore();
 
   const pendingRequests = useMemo(() => requests.filter(r => r.status === 'Pending'), [requests]);
   
@@ -185,3 +183,5 @@ export default function ReputationAssessment({ requests, room, onAccept, onRejec
     </>
   );
 }
+
+    

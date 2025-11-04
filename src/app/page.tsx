@@ -89,6 +89,7 @@ function RoomCard({ room }: { room: RoomMatch }) {
                     {owner.isVerified && <ShieldCheck className="h-4 w-4 ml-1.5 text-accent-foreground fill-accent" />}
                 </div>
             </div>
+            {/* This Link component correctly navigates to the dynamic room page */}
             <Link href={`/rooms/${room.id}`}>
               <Button size="sm">
                 View Details

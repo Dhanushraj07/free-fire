@@ -28,6 +28,7 @@ import { useDoc, useCollection, useUser, useFirestore, useMemoFirebase, addDocum
 import { Skeleton } from '@/components/ui/skeleton';
 import { useMemo, useState } from 'react';
 
+
 function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], className?: string }) {
   const props = { className };
   if (type === 'Solo') return <User {...props} />;
@@ -47,6 +48,7 @@ function InfoPill({ icon: Icon, label }: { icon: React.ElementType, label: strin
 
 type UserRole = 'owner' | 'participant' | 'requester' | 'visitor';
 
+// This component receives `params` which contains the dynamic route `id`
 export default function RoomDetailsPage({ params }: { params: { id: string }}) {
   const firestore = useFirestore();
   const { user: authUser } = useUser();
@@ -55,7 +57,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
   const roomRef = useMemoFirebase(() => {
     if (!firestore) return null;
     return doc(firestore, 'roomMatches', params.id);
-  }, [firestore, params.id]);
+  }, [firestore, params]);
   const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
 
   const ownerRef = useMemoFirebase(() => {
@@ -73,13 +75,13 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
   const requestsQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(collection(firestore, 'requests'), where('roomMatchId', '==', params.id));
-  }, [firestore, params.id]);
+  }, [firestore, params]);
   const { data: requests, isLoading: isLoadingRequests } = useCollection<JoinRequest>(requestsQuery);
 
   const chatQuery = useMemoFirebase(() => {
     if (!firestore) return null;
     return query(collection(firestore, 'chatMessages'), where('roomMatchId', '==', params.id), where('timestamp', '!=', null));
-  }, [firestore, params.id]);
+  }, [firestore, params]);
   const { data: chatMessagesData, isLoading: isLoadingChat } = useCollection<ChatMessage>(chatQuery);
     
   const chatMessages = useMemo(() => {
@@ -165,7 +167,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
 
   if (!room) {
     notFound();
-    return null; // <-- FIX: Add this line to make the code path explicitly terminate for the parser.
+    return null;
   }
 
   const showPassword = userRole === 'owner' || userRole === 'participant';
@@ -312,16 +314,15 @@ export default function RoomDetailsPage({ params }: { params: { id: string }}) {
                 <Card className="bg-green-500/10 border-green-500/20">
                      <CardHeader>
                         <CardTitle className="text-green-600">You're In!</CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <p className="text-green-700">You are a participant in this match. Good luck!</p>
-                    </CardContent>
+                      </CardHeader>
+                    
                 </Card>
             )}
-
         </div>
 
       </div>
     </div>
   );
 }
+
+    
