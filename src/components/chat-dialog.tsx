@@ -6,6 +6,7 @@ import {
   where,
   orderBy,
   serverTimestamp,
+  Timestamp,
 } from 'firebase/firestore';
 import {
   useFirestore,
@@ -44,37 +45,44 @@ export function ChatDialog({ open, onOpenChange, room, roomOwner, currentUser }:
   const [message, setMessage] = useState('');
   const scrollAreaRef = useRef<HTMLDivElement>(null);
 
+  // Only run the query if the dialog is open and firestore is available
   const chatMessagesQuery = useMemoFirebase(() => {
-    if (!firestore) return null;
+    if (!open || !firestore) return null;
     return query(
       collection(firestore, 'chatMessages'),
       where('roomMatchId', '==', room.id),
       orderBy('timestamp', 'asc')
     );
-  }, [firestore, room.id]);
+  }, [firestore, room.id, open]);
 
   const { data: messages, isLoading } = useCollection<ChatMessage>(chatMessagesQuery);
   
   useEffect(() => {
     // Scroll to bottom when new messages arrive
-    if (scrollAreaRef.current) {
-      scrollAreaRef.current.scrollTo({ top: scrollAreaRef.current.scrollHeight });
+    if (open && scrollAreaRef.current) {
+      setTimeout(() => {
+        if(scrollAreaRef.current) {
+            scrollAreaRef.current.scrollTo({ top: scrollAreaRef.current.scrollHeight, behavior: 'smooth' });
+        }
+      }, 100);
     }
-  }, [messages]);
+  }, [messages, open]);
 
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!firestore || message.trim() === '') return;
 
-    const newMessage: Omit<ChatMessage, 'id'> = {
+    const newMessage: Omit<ChatMessage, 'id' | 'timestamp'> = {
       roomMatchId: room.id,
       userId: currentUser.uid,
       message: message.trim(),
-      timestamp: serverTimestamp(),
     };
 
     try {
-      await addDocumentNonBlocking(collection(firestore, 'chatMessages'), newMessage);
+      await addDocumentNonBlocking(collection(firestore, 'chatMessages'), {
+          ...newMessage,
+          timestamp: serverTimestamp()
+      });
       setMessage('');
     } catch (error) {
       console.error('Error sending message:', error);
@@ -94,11 +102,13 @@ export function ChatDialog({ open, onOpenChange, room, roomOwner, currentUser }:
 
         <ScrollArea className="h-[400px] w-full pr-4" ref={scrollAreaRef}>
           <div className="space-y-4 py-4">
-            {isLoading && <Skeleton className="h-16 w-full" />}
-            {messages?.map((msg) => {
+            {isLoading && open && <Skeleton className="h-16 w-full" />}
+            {open && messages?.map((msg) => {
               const isCurrentUser = msg.userId === currentUser.uid;
               const sender = isCurrentUser ? currentUser : roomOwner;
-              const senderName = sender.displayName || sender.name;
+              const senderName = isCurrentUser ? (currentUser.displayName || 'You') : roomOwner.name;
+              const senderAvatar = isCurrentUser ? currentUser.photoURL : roomOwner.avatarUrl;
+
               return (
                 <div
                   key={msg.id}
@@ -109,7 +119,7 @@ export function ChatDialog({ open, onOpenChange, room, roomOwner, currentUser }:
                 >
                   {!isCurrentUser && (
                     <Avatar className="h-8 w-8">
-                      <AvatarImage src={sender.avatarUrl} />
+                      <AvatarImage src={senderAvatar} />
                       <AvatarFallback>{senderName.charAt(0)}</AvatarFallback>
                     </Avatar>
                   )}
@@ -123,19 +133,19 @@ export function ChatDialog({ open, onOpenChange, room, roomOwner, currentUser }:
                   >
                     <p>{msg.message}</p>
                     <p className={cn("text-xs mt-1", isCurrentUser ? "text-primary-foreground/70" : "text-muted-foreground/70")}>
-                      {msg.timestamp ? formatDistanceToNow(new Date(msg.timestamp.seconds * 1000), { addSuffix: true }) : "sending..."}
+                      {msg.timestamp ? formatDistanceToNow(new Date((msg.timestamp as Timestamp).seconds * 1000), { addSuffix: true }) : "sending..."}
                     </p>
                   </div>
                   {isCurrentUser && (
                      <Avatar className="h-8 w-8">
-                      <AvatarImage src={currentUser.photoURL} />
-                      <AvatarFallback>{(currentUser.displayName || '').charAt(0)}</AvatarFallback>
+                      <AvatarImage src={senderAvatar} />
+                      <AvatarFallback>{senderName.charAt(0)}</AvatarFallback>
                     </Avatar>
                   )}
                 </div>
               );
             })}
-             {!isLoading && messages?.length === 0 && (
+             {!isLoading && open && messages?.length === 0 && (
                 <div className="text-center text-muted-foreground py-16">
                     <p>No messages yet.</p>
                     <p>Start the conversation!</p>
