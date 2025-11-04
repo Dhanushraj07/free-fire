@@ -39,7 +39,7 @@ export type JoinRequest = {
   roomMatchId: string;
   roomOwnerId: string;
   status: JoinRequestStatus;
-  requestTime: any; // serverTimestamp
+  requestTime: Timestamp;
 };
 
 export type Notification = {
@@ -55,5 +55,5 @@ export type ChatMessage = {
   userId: string;
   roomMatchId: string;
   message: string;
-  timestamp: any; // serverTimestamp
+  timestamp: Timestamp;
 };

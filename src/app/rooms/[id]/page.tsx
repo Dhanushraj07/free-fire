@@ -31,6 +31,7 @@ import { useDoc, useCollection, useUser, useFirestore, useMemoFirebase, addDocum
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import { ChatDialog } from '@/components/chat-dialog';
 
 function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], className?: string }) {
   const props = { className: cn("h-4 w-4", className) };
@@ -84,9 +85,9 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
     const scrollAreaRef = useMemo(() => React.createRef<HTMLDivElement>(), []);
 
     const messagesQuery = useMemoFirebase(() => {
-        if (!firestore) return null;
+        if (!firestore || !room?.id) return null;
         return query(collection(firestore, 'chatMessages'), where('roomMatchId', '==', room.id), orderBy('timestamp', 'asc'));
-    }, [firestore, room.id]);
+    }, [firestore, room?.id]);
     const { data: messages, isLoading } = useCollection<ChatMessage>(messagesQuery);
     
     const allUsers = useMemo(() => {
@@ -106,6 +107,7 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
                 isVerified: false,
                 reputationScore: 0,
                 region: 'Global',
+                inGameId: '',
             }
         }
         return usersMap;
@@ -184,11 +186,12 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
   const { user: authUser, isUserLoading } = useUser();
   const router = useRouter();
   const { toast } = useToast();
+  const [isChatOpen, setIsChatOpen] = useState(false);
 
   const roomRef = useMemoFirebase(() => {
-    if (!firestore) return null;
+    if (!firestore || !params.id) return null;
     return doc(firestore, 'roomMatches', params.id);
-  }, [firestore, params]);
+  }, [firestore, params.id]);
   const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
 
   const ownerRef = useMemoFirebase(() => {
@@ -281,6 +284,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
 
 
   return (
+    <>
     <div className="container mx-auto max-w-5xl px-4 py-8">
       <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
         
@@ -317,7 +321,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
                 )}
             </Card>
 
-            { authUser && participants && <ChatBox room={room} user={authUser} owner={owner} participants={participants} />}
+            { authUser && participants && ['owner', 'participant'].includes(userRole) && <ChatBox room={room} user={authUser} owner={owner} participants={participants} />}
         </div>
         
         <div className="space-y-6">
@@ -333,8 +337,8 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
                     </div>
                 </CardHeader>
                 <CardContent className="flex justify-around">
-                     {userRole === 'visitor' && (
-                        <Button onClick={handleRequestToJoin} className="w-full">Request to Join</Button>
+                     {userRole === 'visitor' && authUser && (
+                        <Button onClick={() => setIsChatOpen(true)} className="w-full"><MessageSquare className="mr-2 h-4 w-4" /> Contact Owner</Button>
                      )}
                      {userRole === 'requester' && (
                         <Button className="w-full" disabled>Request Pending</Button>
@@ -344,6 +348,9 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
                      )}
                       {userRole === 'participant' && (
                         <div className="flex items-center gap-2 text-green-600 font-semibold"><UserCheck className="h-5 w-5" /> You are in this room</div>
+                     )}
+                     {!authUser && (
+                        <Button onClick={() => router.push('/login')} className="w-full">Login to Contact</Button>
                      )}
                 </CardContent>
             </Card>
@@ -362,7 +369,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
 
       </div>
     </div>
+    {authUser && <ChatDialog open={isChatOpen} onOpenChange={setIsChatOpen} room={room} roomOwner={owner} currentUser={authUser} />}
+    </>
   );
 }
-
-    
