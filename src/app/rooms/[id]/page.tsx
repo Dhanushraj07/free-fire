@@ -1,5 +1,6 @@
 'use client';
 import { notFound, useRouter } from 'next/navigation';
+import React, { useMemo, useState, useEffect } from 'react';
 import { 
   Swords, 
   Users, 
@@ -11,10 +12,11 @@ import {
   Crown,
   KeyRound,
   MessageSquare,
-  ClipboardCopy
+  ClipboardCopy,
+  UserCheck
 } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
-import { collection, doc, query, where, serverTimestamp, arrayUnion, Timestamp } from 'firebase/firestore';
+import { collection, doc, query, where, serverTimestamp, arrayUnion, Timestamp, orderBy } from 'firebase/firestore';
 
 import type { RoomMatch, User as UserType, JoinRequest, ChatMessage } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -27,7 +29,6 @@ import { Input } from '@/components/ui/input';
 import ReputationAssessment from './reputation-assessment';
 import { useDoc, useCollection, useUser, useFirestore, useMemoFirebase, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useMemo, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 
@@ -88,10 +89,27 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
     }, [firestore, room.id]);
     const { data: messages, isLoading } = useCollection<ChatMessage>(messagesQuery);
     
-    const allUsers = useMemo(() => [owner, ...participants].reduce((acc, u) => {
-        if (u) acc[u.id] = u;
-        return acc;
-    }, {} as Record<string, UserType>), [owner, participants]);
+    const allUsers = useMemo(() => {
+        const usersMap: Record<string, UserType> = {};
+        if (owner) usersMap[owner.id] = owner;
+        if (participants) {
+            participants.forEach(p => {
+                if(p) usersMap[p.id] = p;
+            });
+        }
+        if (user) {
+            usersMap[user.uid] = {
+                id: user.uid,
+                name: user.displayName || 'You',
+                email: user.email || '',
+                avatarUrl: user.photoURL || '',
+                isVerified: false,
+                reputationScore: 0,
+                region: 'Global',
+            }
+        }
+        return usersMap;
+    }, [owner, participants, user]);
 
     useEffect(() => {
         if (scrollAreaRef.current) {
@@ -141,7 +159,7 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
                                     </div>
                                     {isCurrentUser && (
                                         <Avatar className="h-8 w-8">
-                                            <AvatarImage src={user.photoURL} />
+                                            <AvatarImage src={user.photoURL || undefined} />
                                             <AvatarFallback>{(user.displayName || 'U').charAt(0)}</AvatarFallback>
                                         </Avatar>
                                     )}
@@ -346,3 +364,5 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
     </div>
   );
 }
+
+    
