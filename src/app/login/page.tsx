@@ -25,6 +25,7 @@ const registerSchema = z.object({
   username: z.string().min(3),
   email: z.string().email(),
   password: z.string().min(6),
+  inGameId: z.string().min(3, { message: 'In-Game ID must be at least 3 characters.' }),
 });
 
 export default function LoginPage() {
@@ -65,7 +66,7 @@ export default function LoginPage() {
             name: data.username,
             email: data.email,
             avatarUrl: `https://api.dicebear.com/8.x/bottts/svg?seed=${data.username}`,
-            inGameId: `Player${Math.floor(1000 + Math.random() * 9000)}`,
+            inGameId: data.inGameId,
             isVerified: false,
             reputationScore: 80,
             region: 'Global',
@@ -126,6 +127,11 @@ export default function LoginPage() {
                   <Label htmlFor="register-username">Username</Label>
                   <Input id="register-username" placeholder="GamerX" {...registerForm.register('username')} />
                   {registerForm.formState.errors.username && <p className="text-sm text-destructive">{`${registerForm.formState.errors.username.message}`}</p>}
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="register-in-game-id">In-Game ID</Label>
+                  <Input id="register-in-game-id" placeholder="YourFreeFireID" {...registerForm.register('inGameId')} />
+                  {registerForm.formState.errors.inGameId && <p className="text-sm text-destructive">{`${registerForm.formState.errors.inGameId.message}`}</p>}
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="register-email">Email</Label>
