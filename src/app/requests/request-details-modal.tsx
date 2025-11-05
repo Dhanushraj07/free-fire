@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { UserCheck, UserX, Shield, Sparkles, Mail, MapPin, Award } from 'lucide-react';
+import { UserCheck, UserX, Shield, Sparkles, Mail, MapPin, Award, Gamepad2 } from 'lucide-react';
 import { doc } from 'firebase/firestore';
 
 import {
@@ -26,6 +26,7 @@ import { useToast } from '@/hooks/use-toast';
 function AssessmentSection({ user, onAssess }: { user: User; onAssess: (details: string) => void }) {
   const playerProfileDetails = `
     Player Name: ${user.name}
+    In-Game ID: ${user.inGameId}
     Reputation Score: ${user.reputationScore}/100
     Verification Status: ${user.isVerified ? 'Verified' : 'Not Verified'}
     Region: ${user.region}
@@ -163,6 +164,10 @@ export function RequestDetailsModal({
             <Separator className="my-4" />
 
             <div className="space-y-3 text-sm">
+                <div className="flex justify-between">
+                    <span className="text-muted-foreground flex items-center gap-2"><Gamepad2 className="h-4 w-4" /> In-Game ID</span>
+                    <span className="font-medium font-mono">{user.inGameId}</span>
+                </div>
                 <div className="flex justify-between">
                     <span className="text-muted-foreground flex items-center gap-2"><MapPin className="h-4 w-4" /> Region</span>
                     <span className="font-medium">{user.region}</span>

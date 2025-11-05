@@ -14,7 +14,9 @@ import {z} from 'genkit';
 const AssessPlayerReputationInputSchema = z.object({
   playerProfileDetails: z
     .string()
-    .describe('Details of the player profile, including reputation score and verification badges.'),
+    .describe(
+      'Details of the player profile, including in-game ID, reputation score and verification badges.'
+    ),
 });
 export type AssessPlayerReputationInput = z.infer<typeof AssessPlayerReputationInputSchema>;
 
@@ -41,7 +43,7 @@ const assessPlayerReputationPrompt = ai.definePrompt({
   input: {schema: AssessPlayerReputationInputSchema},
   output: {schema: AssessPlayerReputationOutputSchema},
   prompt: `You are an AI assistant that assesses player profiles for potential bad behavior in online gaming.
-  You will receive player profile details, including their reputation score and verification badges.
+  You will receive player profile details, including their in-game ID, reputation score and verification badges.
   Based on these details, you will assess the risk associated with the player and provide a recommendation on whether to accept or reject the player's request to join a match.
 
   Player Profile Details: {{{playerProfileDetails}}}
