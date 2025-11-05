@@ -183,12 +183,11 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
     )
 }
 
-export default function RoomDetailsPage({ params }: { params: { id: string } }) {
+export default function RoomDetailsPage({ params: { id } }: { params: { id: string } }) {
   const firestore = useFirestore();
   const { user: authUser, isUserLoading } = useUser();
   const router = useRouter();
   const { toast } = useToast();
-  const id = params.id;
 
   const roomRef = useMemoFirebase(() => {
     if (!firestore || !id) return null;
