@@ -188,11 +188,12 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
   const { user: authUser, isUserLoading } = useUser();
   const router = useRouter();
   const { toast } = useToast();
+  const id = params.id;
 
   const roomRef = useMemoFirebase(() => {
-    if (!firestore || !params.id) return null;
-    return doc(firestore, 'roomMatches', params.id);
-  }, [firestore, params]);
+    if (!firestore || !id) return null;
+    return doc(firestore, 'roomMatches', id);
+  }, [firestore, id]);
   const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
 
   const ownerRef = useMemoFirebase(() => {
@@ -202,9 +203,9 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
   const { data: owner, isLoading: isLoadingOwner } = useDoc<UserType>(ownerRef);
   
   const requestsRef = useMemoFirebase(() => {
-      if (!firestore || !params.id) return null;
-      return query(collection(firestore, 'requests'), where('roomMatchId', '==', params.id));
-  }, [firestore, params]);
+      if (!firestore || !id) return null;
+      return query(collection(firestore, 'requests'), where('roomMatchId', '==', id));
+  }, [firestore, id]);
   const { data: requests, isLoading: isLoadingRequests } = useCollection<JoinRequest>(requestsRef);
   
   const participantUsersQuery = useMemoFirebase(() => {
