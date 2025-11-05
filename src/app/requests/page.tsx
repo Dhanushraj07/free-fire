@@ -12,7 +12,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import type { JoinRequestStatus, JoinRequest, RoomMatch, User as UserType } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { RequestDetailsModal } from './request-details-modal';
 import { useToast } from '@/hooks/use-toast';
@@ -127,6 +127,12 @@ export default function RequestsPage() {
   const [selectedRequest, setSelectedRequest] = useState<JoinRequest | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
 
+  useEffect(() => {
+    if (!isUserLoading && !authUser) {
+      router.push('/login');
+    }
+  }, [isUserLoading, authUser, router]);
+
   const sentRequestsQuery = useMemoFirebase(() => {
     if (!firestore || !authUser) return null;
     return query(collection(firestore, 'requests'), where('userId', '==', authUser.uid));
@@ -141,9 +147,16 @@ export default function RequestsPage() {
 
   const isLoading = isUserLoading || isLoadingSent || isLoadingReceived;
   
-  if (!isUserLoading && !authUser) {
-    router.push('/login');
-    return null;
+  if (isUserLoading || !authUser) {
+    return (
+        <div className="container mx-auto max-w-4xl px-4 py-12">
+            <div className="mb-8">
+                <Skeleton className="h-10 w-1/3" />
+                <Skeleton className="h-4 w-2/3 mt-2" />
+            </div>
+            <Skeleton className="h-64 w-full" />
+        </div>
+    );
   }
   
   const handleRequestClick = (request: JoinRequest) => {
