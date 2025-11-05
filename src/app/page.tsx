@@ -39,26 +39,29 @@ function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], clas
   return <Swords {...props} />;
 }
 
-function RoomCard({ room }: { room: RoomMatch }) {
+function RoomCard({ room: initialRoom }: { room: RoomMatch }) {
   const firestore = useFirestore();
   const { user: authUser } = useUser();
   const { toast } = useToast();
+
+  const roomRef = useMemoFirebase(() => firestore ? doc(firestore, 'roomMatches', initialRoom.id) : null, [firestore, initialRoom.id]);
+  const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
   
-  const ownerRef = useMemoFirebase(() => firestore ? doc(firestore, 'users', room.userId) : null, [firestore, room.userId]);
+  const ownerRef = useMemoFirebase(() => firestore && room ? doc(firestore, 'users', room.userId) : null, [firestore, room]);
   const { data: owner, isLoading: isLoadingOwner } = useDoc<UserType>(ownerRef);
 
   const requestsQuery = useMemoFirebase(() => {
-    if (!firestore || !authUser) return null;
+    if (!firestore || !authUser || !room) return null;
     return query(collection(firestore, 'requests'), where('roomMatchId', '==', room.id), where('userId', '==', authUser.uid));
-  }, [firestore, authUser, room.id]);
+  }, [firestore, authUser, room]);
   const { data: requests } = useCollection<JoinRequest>(requestsQuery);
 
-  const isOwner = authUser?.uid === room.userId;
-  const hasRequested = useMemo(() => requests && requests.length > 0, [requests]);
-  const isParticipant = room.participants.includes(authUser?.uid || '');
+  const isOwner = authUser?.uid === room?.userId;
+  const hasRequested = useMemo(() => requests && requests.some(r => r.status === 'Pending'), [requests]);
+  const isParticipant = room?.participants.includes(authUser?.uid || '');
 
   const handleRequestToJoin = async () => {
-    if (!firestore || !authUser) {
+    if (!firestore || !authUser || !room) {
       toast({
         title: "Authentication Error",
         description: "You must be logged in to request to join a room.",
@@ -83,7 +86,7 @@ function RoomCard({ room }: { room: RoomMatch }) {
     });
   };
 
-  if (isLoadingOwner || !owner) {
+  if (isLoadingRoom || isLoadingOwner || !owner || !room) {
     return <Skeleton className="h-[300px] w-full" />;
   }
 
