@@ -67,7 +67,7 @@ function ReceivedRequestItem({ request }: { request: JoinRequest }) {
     const requestTime = request.requestTime ? (request.requestTime as Timestamp).seconds * 1000 : Date.now();
 
     return (
-        <Link href={`/profile/${user.id}`} className="block border p-4 rounded-lg hover:bg-muted/50 transition-colors">
+        <Link href={`/rooms/${request.roomMatchId}`} className="block border p-4 rounded-lg hover:bg-muted/50 transition-colors">
             <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
                 <div className="flex items-center">
                     <Avatar className="h-10 w-10 mr-4">
