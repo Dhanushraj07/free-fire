@@ -13,7 +13,8 @@ import {
   KeyRound,
   MessageSquare,
   ClipboardCopy,
-  UserCheck
+  UserCheck,
+  Send,
 } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
 import { collection, doc, query, where, serverTimestamp, arrayUnion, Timestamp, orderBy } from 'firebase/firestore';
@@ -88,6 +89,7 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
         if (!firestore || !room?.id) return null;
         return query(collection(firestore, 'chatMessages'), where('roomMatchId', '==', room.id), orderBy('timestamp', 'asc'));
     }, [firestore, room?.id]);
+
     const { data: messages, isLoading } = useCollection<ChatMessage>(messagesQuery);
     
     const allUsers = useMemo(() => {
@@ -103,7 +105,7 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
                 id: user.uid,
                 name: user.displayName || 'You',
                 email: user.email || '',
-                avatarUrl: user.photoURL || '',
+                avatarUrl: user.photoURL || `https://api.dicebear.com/8.x/bottts/svg?seed=${user.displayName}`,
                 isVerified: false,
                 reputationScore: 0,
                 region: 'Global',
@@ -186,12 +188,11 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
   const { user: authUser, isUserLoading } = useUser();
   const router = useRouter();
   const { toast } = useToast();
-  const [isChatOpen, setIsChatOpen] = useState(false);
 
   const roomRef = useMemoFirebase(() => {
     if (!firestore || !params.id) return null;
     return doc(firestore, 'roomMatches', params.id);
-  }, [firestore, params.id]);
+  }, [firestore, params]);
   const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
 
   const ownerRef = useMemoFirebase(() => {
@@ -201,9 +202,9 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
   const { data: owner, isLoading: isLoadingOwner } = useDoc<UserType>(ownerRef);
   
   const requestsRef = useMemoFirebase(() => {
-      if (!firestore || !room) return null;
-      return query(collection(firestore, 'requests'), where('roomMatchId', '==', room.id));
-  }, [firestore, room]);
+      if (!firestore || !params.id) return null;
+      return query(collection(firestore, 'requests'), where('roomMatchId', '==', params.id));
+  }, [firestore, params]);
   const { data: requests, isLoading: isLoadingRequests } = useCollection<JoinRequest>(requestsRef);
   
   const participantUsersQuery = useMemoFirebase(() => {
@@ -217,7 +218,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
       if (!authUser || !room) return 'visitor';
       if (authUser.uid === room.userId) return 'owner';
       if (room.participants.includes(authUser.uid)) return 'participant';
-      if (requests?.some(r => r.userId === authUser.uid && r.status === 'Pending')) return 'requester';
+      if (requests?.some(r => r.userId === authUser.uid)) return 'requester';
       return 'visitor';
   }, [authUser, room, requests]);
   
@@ -281,6 +282,23 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
       toast({ title: 'Password Copied!', description: 'Room password has been copied to your clipboard.' });
     }
   }
+  
+  const renderActionForUser = () => {
+      if (!authUser) return <Button onClick={() => router.push('/login')} className="w-full">Login to Join</Button>;
+      
+      switch (userRole) {
+          case 'owner':
+              return <div className="flex items-center justify-center gap-2 text-primary font-semibold"><Crown className="h-5 w-5" /> You are the owner</div>;
+          case 'participant':
+              return <div className="flex items-center justify-center gap-2 text-green-600 font-semibold"><UserCheck className="h-5 w-5" /> You are in this room</div>;
+          case 'requester':
+              return <Button className="w-full" disabled>Request Pending</Button>;
+          case 'visitor':
+              return <Button onClick={handleRequestToJoin} className="w-full"><Send className="mr-2 h-4 w-4" /> Request to Join</Button>;
+          default:
+              return null;
+      }
+  }
 
 
   return (
@@ -336,22 +354,8 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
                         <div className="text-xl font-bold flex items-center">{owner.name} {owner.isVerified && <ShieldCheck className="ml-2 h-5 w-5 text-accent-foreground fill-accent" />}</div>
                     </div>
                 </CardHeader>
-                <CardContent className="flex justify-around">
-                     {userRole === 'visitor' && authUser && (
-                        <Button onClick={() => setIsChatOpen(true)} className="w-full"><MessageSquare className="mr-2 h-4 w-4" /> Contact Owner</Button>
-                     )}
-                     {userRole === 'requester' && (
-                        <Button className="w-full" disabled>Request Pending</Button>
-                     )}
-                     {userRole === 'owner' && (
-                        <div className="flex items-center gap-2 text-primary font-semibold"><Crown className="h-5 w-5" /> You are the owner</div>
-                     )}
-                      {userRole === 'participant' && (
-                        <div className="flex items-center gap-2 text-green-600 font-semibold"><UserCheck className="h-5 w-5" /> You are in this room</div>
-                     )}
-                     {!authUser && (
-                        <Button onClick={() => router.push('/login')} className="w-full">Login to Contact</Button>
-                     )}
+                <CardContent>
+                    {renderActionForUser()}
                 </CardContent>
             </Card>
 
@@ -369,7 +373,8 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
 
       </div>
     </div>
-    {authUser && <ChatDialog open={isChatOpen} onOpenChange={setIsChatOpen} room={room} roomOwner={owner} currentUser={authUser} />}
     </>
   );
 }
+
+    

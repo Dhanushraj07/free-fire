@@ -1,7 +1,7 @@
 'use client';
 import { useState, useMemo } from 'react';
 import { Shield, UserCheck, UserX, Sparkles } from 'lucide-react';
-import { formatDistanceToNow } from 'date-fns';
+import { formatDistanceToNow, fromUnixTime } from 'date-fns';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -20,6 +20,7 @@ import type { JoinRequest, RoomMatch, User } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { useDoc, useFirestore, useMemoFirebase } from '@/firebase';
+import type { Timestamp } from 'firebase/firestore';
 
 function RequestItem({ request, onAssess, onAccept, onReject }: { request: JoinRequest; onAssess: (user: User) => void, onAccept: (request: JoinRequest, user: User) => void, onReject: (request: JoinRequest, user: User) => void }) {
   const firestore = useFirestore();
@@ -29,6 +30,8 @@ function RequestItem({ request, onAssess, onAccept, onReject }: { request: JoinR
   if (isLoading || !user) {
     return <Skeleton className="h-16 w-full" />;
   }
+  
+  const requestTime = request.requestTime ? (request.requestTime as Timestamp).seconds * 1000 : Date.now();
 
   return (
     <li className="flex flex-col sm:flex-row items-start sm:items-center gap-4 py-3">
@@ -40,7 +43,7 @@ function RequestItem({ request, onAssess, onAccept, onReject }: { request: JoinR
         <div>
           <div className="font-semibold">{user.name}</div>
           <div className="text-xs text-muted-foreground">
-            Sent {formatDistanceToNow(new Date(request.requestTime.seconds * 1000), { addSuffix: true })}
+            Sent {formatDistanceToNow(new Date(requestTime), { addSuffix: true })}
           </div>
         </div>
       </div>
@@ -94,7 +97,7 @@ function AssessmentDialog({ user, result, isLoading, open, onOpenChange }: { use
   );
 }
 
-export default function ReputationAssessment({ requests, room, onAccept, onReject }: { requests: JoinRequest[], room: RoomMatch, onAccept: (request: JoinRequest, user: User) => void; onReject: (request: JoinRequest) => void; }) {
+export default function ReputationAssessment({ requests, room, onAccept, onReject }: { requests: JoinRequest[], room: RoomMatch, onAccept: (request: JoinRequest, user: User) => void; onReject: (request: JoinRequest, user: User) => void; }) {
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
   const [assessmentResult, setAssessmentResult] = useState<AssessPlayerReputationOutput | null>(null);
@@ -112,7 +115,7 @@ export default function ReputationAssessment({ requests, room, onAccept, onRejec
   };
 
   const handleReject = (request: JoinRequest, user: User) => {
-    onReject(request);
+    onReject(request, user);
     toast({
       title: 'Request Rejected',
       description: `${user.name}'s request has been rejected.`,
@@ -164,7 +167,7 @@ export default function ReputationAssessment({ requests, room, onAccept, onRejec
             <ScrollArea className="h-[250px] pr-3">
               <ul className="divide-y">
                 {pendingRequests.map(req => (
-                  <RequestItem key={req.id} request={req} onAssess={handleAssess} onAccept={handleAccept} onReject={(request, user) => handleReject(request, user)} />
+                  <RequestItem key={req.id} request={req} onAssess={handleAssess} onAccept={handleAccept} onReject={handleReject} />
                 ))}
               </ul>
             </ScrollArea>
@@ -183,5 +186,4 @@ export default function ReputationAssessment({ requests, room, onAccept, onRejec
     </>
   );
 }
-
     

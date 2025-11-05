@@ -2,9 +2,9 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
-import { PlusCircle, Users, User, Swords, MapPin, BarChart3, Clock, ShieldCheck, Search, MessageSquare } from 'lucide-react';
+import { PlusCircle, Users, User, Swords, MapPin, BarChart3, Clock, ShieldCheck, Search, Send } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
-import { collection, query, where, doc } from 'firebase/firestore';
+import { collection, query, where, doc, serverTimestamp } from 'firebase/firestore';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -25,11 +25,11 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Input } from '@/components/ui/input';
-import { useCollection, useDoc, useFirestore, useMemoFirebase, useUser } from '@/firebase';
-import type { RoomMatch, Region, SkillLevel, User as UserType } from '@/lib/types';
+import { useCollection, useDoc, useFirestore, useMemoFirebase, useUser, addDocumentNonBlocking } from '@/firebase';
+import type { RoomMatch, Region, SkillLevel, User as UserType, JoinRequest } from '@/lib/types';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
-import { ChatDialog } from '@/components/chat-dialog';
+import { useToast } from '@/hooks/use-toast';
 
 function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], className?: string }) {
   const props = { className: cn("mr-2 h-4 w-4", className) };
@@ -42,77 +42,123 @@ function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], clas
 function RoomCard({ room }: { room: RoomMatch }) {
   const firestore = useFirestore();
   const { user: authUser } = useUser();
-  const [isChatOpen, setIsChatOpen] = useState(false);
+  const { toast } = useToast();
+  
   const ownerRef = useMemoFirebase(() => firestore ? doc(firestore, 'users', room.userId) : null, [firestore, room.userId]);
   const { data: owner, isLoading: isLoadingOwner } = useDoc<UserType>(ownerRef);
+
+  const requestsQuery = useMemoFirebase(() => {
+    if (!firestore || !authUser) return null;
+    return query(collection(firestore, 'requests'), where('roomMatchId', '==', room.id), where('userId', '==', authUser.uid));
+  }, [firestore, authUser, room.id]);
+  const { data: requests } = useCollection<JoinRequest>(requestsQuery);
+
+  const isOwner = authUser?.uid === room.userId;
+  const hasRequested = useMemo(() => requests && requests.length > 0, [requests]);
+  const isParticipant = room.participants.includes(authUser?.uid || '');
+
+  const handleRequestToJoin = async () => {
+    if (!firestore || !authUser) {
+      toast({
+        title: "Authentication Error",
+        description: "You must be logged in to request to join a room.",
+        variant: "destructive"
+      });
+      return;
+    };
+      
+    const requestData = {
+        userId: authUser.uid,
+        roomMatchId: room.id,
+        roomOwnerId: room.userId,
+        status: 'Pending' as const,
+        requestTime: serverTimestamp(),
+    };
+      
+    await addDocumentNonBlocking(collection(firestore, 'requests'), requestData);
+
+    toast({
+        title: 'Request Sent!',
+        description: 'The room owner has been notified of your request to join.',
+    });
+  };
 
   if (isLoadingOwner || !owner) {
     return <Skeleton className="h-[300px] w-full" />;
   }
-  
-  const isOwner = authUser?.uid === room.userId;
+
+  const renderAction = () => {
+    if (!authUser) return null;
+    if (isOwner || isParticipant) {
+      return (
+        <Link href={`/rooms/${room.id}`}>
+          <Button size="sm">
+            View Room
+          </Button>
+        </Link>
+      );
+    }
+    if (hasRequested) {
+      return (
+        <Button size="sm" disabled>
+          Request Pending
+        </Button>
+      )
+    }
+    return (
+      <Button size="sm" onClick={handleRequestToJoin}>
+        <Send className="mr-2 h-4 w-4" />
+        Request to Join
+      </Button>
+    )
+  }
 
   return (
-    <>
-      <Card className="flex flex-col overflow-hidden transition-all hover:shadow-lg hover:-translate-y-1">
-        <CardHeader>
-          <div className="flex justify-between items-start">
-              <div>
-                  <CardTitle className="text-xl font-bold tracking-tight">{room.gameName}</CardTitle>
-                  <CardDescription className="flex items-center pt-1">
-                      <Swords className="h-4 w-4 mr-1.5" /> Room ID: {room.roomId}
-                  </CardDescription>
-              </div>
-              <Badge variant={room.matchType === 'Solo' ? 'secondary' : 'default'} className="whitespace-nowrap">
-                  <MatchTypeIcon type={room.matchType} />
-                  {room.matchType}
-              </Badge>
-          </div>
-        </CardHeader>
-        <CardContent className="flex-grow space-y-4">
-          <div className="flex items-center text-sm text-muted-foreground">
-              <MapPin className="h-4 w-4 mr-2" />
-              <span>{room.region}</span>
-          </div>
-          <div className="flex items-center text-sm text-muted-foreground">
-              <BarChart3 className="h-4 w-4 mr-2" />
-              <span>{room.skillLevel} Skill</span>
-          </div>
-          <div className="flex items-center text-sm text-muted-foreground">
-              <Clock className="h-4 w-4 mr-2" />
-              <span>Starts {formatDistanceToNow(new Date(room.startTime), { addSuffix: true })}</span>
-          </div>
-        </CardContent>
-        <CardFooter className="flex-col items-start space-y-4 bg-muted/50 p-4">
-          <div className="flex items-center w-full justify-between">
-              <div className="flex items-center">
-                  <Avatar className="h-8 w-8 mr-2">
-                      <AvatarImage src={owner.avatarUrl} alt={owner.name} />
-                      <AvatarFallback>{owner.name.charAt(0)}</AvatarFallback>
-                  </Avatar>
-                  <div className="text-sm font-medium flex items-center">
-                      {owner.name}
-                      {owner.isVerified && <ShieldCheck className="h-4 w-4 ml-1.5 text-accent-foreground fill-accent" />}
-                  </div>
-              </div>
-              {authUser && !isOwner && (
-                <Button size="sm" onClick={() => setIsChatOpen(true)}>
-                  <MessageSquare className="mr-2 h-4 w-4" />
-                  Contact
-                </Button>
-              )}
-               {isOwner && (
-                 <Link href={`/rooms/${room.id}`}>
-                    <Button size="sm" variant="outline">
-                      View Details
-                    </Button>
-                </Link>
-              )}
-          </div>
-        </CardFooter>
-      </Card>
-      {authUser && <ChatDialog open={isChatOpen} onOpenChange={setIsChatOpen} room={room} roomOwner={owner} currentUser={authUser} />}
-    </>
+    <Card className="flex flex-col overflow-hidden transition-all hover:shadow-lg hover:-translate-y-1">
+      <CardHeader>
+        <div className="flex justify-between items-start">
+            <div>
+                <CardTitle className="text-xl font-bold tracking-tight">{room.gameName}</CardTitle>
+                <CardDescription className="flex items-center pt-1">
+                    <Swords className="h-4 w-4 mr-1.5" /> Room ID: {room.roomId}
+                </CardDescription>
+            </div>
+            <Badge variant={room.matchType === 'Solo' ? 'secondary' : 'default'} className="whitespace-nowrap">
+                <MatchTypeIcon type={room.matchType} />
+                {room.matchType}
+            </Badge>
+        </div>
+      </CardHeader>
+      <CardContent className="flex-grow space-y-4">
+        <div className="flex items-center text-sm text-muted-foreground">
+            <MapPin className="h-4 w-4 mr-2" />
+            <span>{room.region}</span>
+        </div>
+        <div className="flex items-center text-sm text-muted-foreground">
+            <BarChart3 className="h-4 w-4 mr-2" />
+            <span>{room.skillLevel} Skill</span>
+        </div>
+        <div className="flex items-center text-sm text-muted-foreground">
+            <Clock className="h-4 w-4 mr-2" />
+            <span>Starts {formatDistanceToNow(new Date(room.startTime), { addSuffix: true })}</span>
+        </div>
+      </CardContent>
+      <CardFooter className="flex-col items-start space-y-4 bg-muted/50 p-4">
+        <div className="flex items-center w-full justify-between">
+            <div className="flex items-center">
+                <Avatar className="h-8 w-8 mr-2">
+                    <AvatarImage src={owner.avatarUrl} alt={owner.name} />
+                    <AvatarFallback>{owner.name.charAt(0)}</AvatarFallback>
+                </Avatar>
+                <div className="text-sm font-medium flex items-center">
+                    {owner.name}
+                    {owner.isVerified && <ShieldCheck className="h-4 w-4 ml-1.5 text-accent-foreground fill-accent" />}
+                </div>
+            </div>
+            {renderAction()}
+        </div>
+      </CardFooter>
+    </Card>
   );
 }
 
@@ -239,3 +285,5 @@ export default function HomePage() {
     </div>
   );
 }
+
+    

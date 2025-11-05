@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
 import { ArrowUpRight, ArrowDownLeft, CheckCircle2, XCircle, Clock } from 'lucide-react';
-import { collection, query, where, doc } from 'firebase/firestore';
+import { collection, query, where, doc, Timestamp } from 'firebase/firestore';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,6 +32,8 @@ function SentRequestItem({ request }: { request: JoinRequest }) {
 
   const ownerRef = useMemoFirebase(() => (firestore && room) ? doc(firestore, 'users', room.userId) : null, [firestore, room]);
   const { data: owner, isLoading: isLoadingOwner } = useDoc<UserType>(ownerRef);
+  
+  const requestTime = request.requestTime ? (request.requestTime as Timestamp).seconds * 1000 : Date.now();
 
   if (isLoadingRoom || isLoadingOwner || !room || !owner) {
     return <Skeleton className="h-20 w-full" />;
@@ -42,7 +44,7 @@ function SentRequestItem({ request }: { request: JoinRequest }) {
        <div className="flex flex-col sm:flex-row justify-between sm:items-center gap-4">
           <div>
               <p>Request to join <span className="font-semibold">{room.gameName}: {room.roomId}</span></p>
-              <p className="text-sm text-muted-foreground">Owner: {owner.name} · Sent {formatDistanceToNow(new Date(request.requestTime.seconds * 1000), { addSuffix: true })}</p>
+              <p className="text-sm text-muted-foreground">Owner: {owner.name} · Sent {formatDistanceToNow(new Date(requestTime), { addSuffix: true })}</p>
           </div>
           <StatusBadge status={request.status} />
        </div>
@@ -61,6 +63,8 @@ function ReceivedRequestItem({ request }: { request: JoinRequest }) {
     if (isLoadingRoom || isLoadingUser || !room || !user) {
         return <Skeleton className="h-20 w-full" />;
     }
+    
+    const requestTime = request.requestTime ? (request.requestTime as Timestamp).seconds * 1000 : Date.now();
 
     return (
         <Link href={`/rooms/${room.id}`} className="block border p-4 rounded-lg hover:bg-muted/50 transition-colors">
@@ -72,7 +76,7 @@ function ReceivedRequestItem({ request }: { request: JoinRequest }) {
                     </Avatar>
                     <div>
                         <p><span className="font-semibold">{user.name}</span> wants to join <span className="font-semibold">{room.gameName}: {room.roomId}</span></p>
-                        <p className="text-sm text-muted-foreground">{formatDistanceToNow(new Date(request.requestTime.seconds * 1000), { addSuffix: true })}</p>
+                        <p className="text-sm text-muted-foreground">{formatDistanceToNow(new Date(requestTime), { addSuffix: true })}</p>
                     </div>
                 </div>
                 <StatusBadge status={request.status} />
@@ -116,7 +120,7 @@ export default function RequestsPage() {
         <TabsList className="grid w-full grid-cols-2">
           <TabsTrigger value="received">
             <ArrowDownLeft className="mr-2 h-4 w-4" />
-            Received ({receivedRequests?.length ?? 0})
+            Received ({receivedRequests?.filter(r => r.status === 'Pending').length ?? 0})
           </TabsTrigger>
           <TabsTrigger value="sent">
             <ArrowUpRight className="mr-2 h-4 w-4" />
@@ -155,3 +159,5 @@ export default function RequestsPage() {
     </div>
   );
 }
+
+    
