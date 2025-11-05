@@ -21,7 +21,7 @@ import { collection, doc, query, where, serverTimestamp, arrayUnion, Timestamp, 
 
 import type { RoomMatch, User as UserType, JoinRequest, ChatMessage } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from '@/components/ui/card';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -32,7 +32,6 @@ import { useDoc, useCollection, useUser, useFirestore, useMemoFirebase, addDocum
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
-import { ChatDialog } from '@/components/chat-dialog';
 
 function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], className?: string }) {
   const props = { className: cn("h-4 w-4", className) };
@@ -183,7 +182,10 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
     )
 }
 
-export default function RoomDetailsPage({ params: { id } }: { params: { id: string } }) {
+export default function RoomDetailsPage({ params }: { params: Promise<{ id: string }> }) {
+  // Unwrap the params Promise using React.use()
+  const { id } = React.use(params);
+  
   const firestore = useFirestore();
   const { user: authUser, isUserLoading } = useUser();
   const router = useRouter();
