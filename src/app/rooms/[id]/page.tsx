@@ -176,7 +176,7 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
             <CardFooter>
                  <form onSubmit={handleSendMessage} className="flex w-full items-center space-x-2">
                     <Input value={message} onChange={e => setMessage(e.target.value)} placeholder="Type a message..." autoComplete="off" />
-                    <Button type="submit" size="icon" disabled={!message.trim()}><ClipboardCopy className="h-4 w-4" /></Button>
+                    <Button type="submit" size="icon" disabled={!message.trim()}><Send className="h-4 w-4" /></Button>
                 </form>
             </CardFooter>
         </Card>
@@ -376,5 +376,3 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
     </>
   );
 }
-
-    
