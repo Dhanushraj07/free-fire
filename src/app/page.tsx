@@ -2,7 +2,7 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
-import { PlusCircle, Users, User, Swords, MapPin, BarChart3, Clock, ShieldCheck, Search, Send } from 'lucide-react';
+import { PlusCircle, Users, User, Swords, MapPin, BarChart3, Clock, ShieldCheck, Search, Send, KeyRound, Copy } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { collection, query, where, doc, serverTimestamp } from 'firebase/firestore';
 
@@ -54,8 +54,9 @@ function RoomCard({ room }: { room: RoomMatch }) {
   const { data: requests } = useCollection<JoinRequest>(requestsQuery);
 
   const isOwner = authUser?.uid === room.userId;
-  const hasRequested = useMemo(() => requests && requests.some(r => r.status === 'Pending'), [requests]);
   const isParticipant = room.participants.includes(authUser?.uid || '');
+  const hasAcceptedRequest = useMemo(() => requests && requests.some(r => r.status === 'Accepted'), [requests]);
+  const hasPendingRequest = useMemo(() => requests && requests.some(r => r.status === 'Pending'), [requests]);
 
   const handleRequestToJoin = async () => {
     if (!firestore || !authUser) {
@@ -82,6 +83,14 @@ function RoomCard({ room }: { room: RoomMatch }) {
         description: 'The room owner has been notified of your request to join.',
     });
   };
+  
+  const copyPassword = () => {
+    if (room.password) {
+      navigator.clipboard.writeText(room.password);
+      toast({ title: 'Password Copied!', description: 'Room password has been copied to your clipboard.' });
+    }
+  };
+
 
   if (isLoadingOwner || !owner) {
     return <Skeleton className="h-[300px] w-full" />;
@@ -89,16 +98,21 @@ function RoomCard({ room }: { room: RoomMatch }) {
 
   const renderAction = () => {
     if (!authUser) return null;
-    if (isOwner || isParticipant) {
+    if (isOwner || isParticipant || hasAcceptedRequest) {
       return (
-        <Link href={`/rooms/${room.id}`}>
-          <Button size="sm">
-            View Room
-          </Button>
-        </Link>
+        <div className="flex items-center justify-between w-full p-2 bg-green-50 dark:bg-green-950 rounded-md border border-green-200 dark:border-green-800">
+            <div className="flex items-center gap-2">
+                <KeyRound className="h-4 w-4 text-green-600" />
+                <span className="text-sm font-medium text-green-900 dark:text-green-100">Password:</span>
+                <span className="font-mono text-sm text-green-900 dark:text-green-100 bg-white dark:bg-green-900 px-2 py-1 rounded">{room.password}</span>
+            </div>
+            <Button onClick={copyPassword} variant="ghost" size="sm" className="h-8">
+                <Copy className="h-4 w-4" />
+            </Button>
+        </div>
       );
     }
-    if (hasRequested) {
+    if (hasPendingRequest) {
       return (
         <Button size="sm" disabled>
           Request Pending
@@ -155,8 +169,9 @@ function RoomCard({ room }: { room: RoomMatch }) {
                     {owner.isVerified && <ShieldCheck className="h-4 w-4 ml-1.5 text-accent-foreground fill-accent" />}
                 </div>
             </div>
-            {renderAction()}
+            {isOwner || isParticipant || hasAcceptedRequest ? null : renderAction()}
         </div>
+        {(isOwner || isParticipant || hasAcceptedRequest) && room.password && renderAction()}
       </CardFooter>
     </Card>
   );
