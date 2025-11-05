@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { formatDistanceToNow } from 'date-fns';
 import { ArrowUpRight, ArrowDownLeft, CheckCircle2, XCircle, Clock, KeyRound, Copy } from 'lucide-react';
-import { collection, query, where, doc, Timestamp, updateDoc } from 'firebase/firestore';
+import { collection, query, where, doc, Timestamp, updateDoc, getDoc } from 'firebase/firestore';
 
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -159,9 +159,13 @@ export default function RequestsPage() {
 
     if (status === 'Accepted') {
         const roomDocRef = doc(firestore, 'roomMatches', request.roomMatchId);
-        await updateDoc(roomDocRef, {
-            participants: [...(await doc(roomDocRef).get()).data()?.participants, request.userId]
-        });
+        const roomSnapshot = await getDoc(roomDocRef);
+        if (roomSnapshot.exists()) {
+            const roomData = roomSnapshot.data() as RoomMatch;
+            await updateDoc(roomDocRef, {
+                participants: [...roomData.participants, request.userId]
+            });
+        }
         toast({
             title: 'Request Accepted!',
             description: 'The player has been added to your room.',
