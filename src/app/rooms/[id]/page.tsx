@@ -15,6 +15,7 @@ import {
   ClipboardCopy,
   UserCheck,
   Send,
+  Trash2,
 } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
 import { collection, doc, query, where, serverTimestamp, arrayUnion, Timestamp, orderBy } from 'firebase/firestore';
@@ -28,10 +29,21 @@ import { Separator } from '@/components/ui/separator';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Input } from '@/components/ui/input';
 import ReputationAssessment from './reputation-assessment';
-import { useDoc, useCollection, useUser, useFirestore, useMemoFirebase, addDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { useDoc, useCollection, useUser, useFirestore, useMemoFirebase, addDocumentNonBlocking, updateDocumentNonBlocking, deleteDocumentNonBlocking } from '@/firebase';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 
 function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], className?: string }) {
   const props = { className: cn("h-4 w-4", className) };
@@ -182,9 +194,8 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
     )
 }
 
-export default function RoomDetailsPage({ params }: { params: Promise<{ id: string }> }) {
-  // Unwrap the params Promise using React.use()
-  const { id } = React.use(params);
+export default function RoomDetailsPage({ params }: { params: { id: string } }) {
+  const { id } = params;
   
   const firestore = useFirestore();
   const { user: authUser, isUserLoading } = useUser();
@@ -278,6 +289,16 @@ export default function RoomDetailsPage({ params }: { params: Promise<{ id: stri
       }
   };
 
+  const handleDeleteRoom = () => {
+    if (!firestore || !roomRef) return;
+    deleteDocumentNonBlocking(roomRef);
+    toast({
+      title: 'Room Deleted',
+      description: 'Your room has been successfully deleted.',
+    });
+    router.push('/');
+  }
+
   const copyPassword = () => {
     if(room.password) {
       navigator.clipboard.writeText(room.password);
@@ -290,7 +311,31 @@ export default function RoomDetailsPage({ params }: { params: Promise<{ id: stri
       
       switch (userRole) {
           case 'owner':
-              return <div className="flex items-center justify-center gap-2 text-primary font-semibold"><Crown className="h-5 w-5" /> You are the owner</div>;
+              return (
+                <div className="flex flex-col space-y-2">
+                    <div className="flex items-center justify-center gap-2 text-primary font-semibold"><Crown className="h-5 w-5" /> You are the owner</div>
+                     <AlertDialog>
+                      <AlertDialogTrigger asChild>
+                        <Button variant="destructive" className="w-full">
+                          <Trash2 className="mr-2 h-4 w-4" /> Delete Room
+                        </Button>
+                      </AlertDialogTrigger>
+                      <AlertDialogContent>
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+                          <AlertDialogDescription>
+                            This action cannot be undone. This will permanently delete your room
+                            and remove all participants.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction onClick={handleDeleteRoom}>Continue</AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                </div>
+              );
           case 'participant':
               return <div className="flex items-center justify-center gap-2 text-green-600 font-semibold"><UserCheck className="h-5 w-5" /> You are in this room</div>;
           case 'requester':
