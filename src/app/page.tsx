@@ -39,29 +39,26 @@ function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], clas
   return <Swords {...props} />;
 }
 
-function RoomCard({ room: initialRoom }: { room: RoomMatch }) {
+function RoomCard({ room }: { room: RoomMatch }) {
   const firestore = useFirestore();
   const { user: authUser } = useUser();
   const { toast } = useToast();
-
-  const roomRef = useMemoFirebase(() => firestore ? doc(firestore, 'roomMatches', initialRoom.id) : null, [firestore, initialRoom.id]);
-  const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
   
-  const ownerRef = useMemoFirebase(() => firestore && room ? doc(firestore, 'users', room.userId) : null, [firestore, room]);
+  const ownerRef = useMemoFirebase(() => firestore ? doc(firestore, 'users', room.userId) : null, [firestore, room.userId]);
   const { data: owner, isLoading: isLoadingOwner } = useDoc<UserType>(ownerRef);
 
   const requestsQuery = useMemoFirebase(() => {
-    if (!firestore || !authUser || !room) return null;
+    if (!firestore || !authUser) return null;
     return query(collection(firestore, 'requests'), where('roomMatchId', '==', room.id), where('userId', '==', authUser.uid));
-  }, [firestore, authUser, room]);
+  }, [firestore, authUser, room.id]);
   const { data: requests } = useCollection<JoinRequest>(requestsQuery);
 
-  const isOwner = authUser?.uid === room?.userId;
+  const isOwner = authUser?.uid === room.userId;
   const hasRequested = useMemo(() => requests && requests.some(r => r.status === 'Pending'), [requests]);
-  const isParticipant = room?.participants.includes(authUser?.uid || '');
+  const isParticipant = room.participants.includes(authUser?.uid || '');
 
   const handleRequestToJoin = async () => {
-    if (!firestore || !authUser || !room) {
+    if (!firestore || !authUser) {
       toast({
         title: "Authentication Error",
         description: "You must be logged in to request to join a room.",
@@ -86,7 +83,7 @@ function RoomCard({ room: initialRoom }: { room: RoomMatch }) {
     });
   };
 
-  if (isLoadingRoom || isLoadingOwner || !owner || !room) {
+  if (isLoadingOwner || !owner) {
     return <Skeleton className="h-[300px] w-full" />;
   }
 
@@ -288,5 +285,3 @@ export default function HomePage() {
     </div>
   );
 }
-
-    
