@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import * as z from "zod"
 import { useRouter } from "next/navigation"
-import { CalendarIcon, Gamepad2, Lock, MapPin, PlusCircle, BarChart3, Users, User, Swords } from "lucide-react"
+import { CalendarIcon, Gamepad2, Lock, MapPin, PlusCircle, BarChart3, Users, User, Swords, Mic } from "lucide-react"
 import { format } from "date-fns"
 import { collection, serverTimestamp } from 'firebase/firestore';
 
@@ -33,10 +33,12 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover"
+import { Switch } from "@/components/ui/switch"
 import { useToast } from "@/hooks/use-toast"
 import { cn } from "@/lib/utils"
 import { useUser, useFirestore, addDocumentNonBlocking } from "@/firebase"
 import { useEffect } from "react"
+import { Slider } from "@/components/ui/slider"
 
 const formSchema = z.object({
   gameName: z.string().min(2, { message: "Game name must be at least 2 characters." }),
@@ -46,6 +48,8 @@ const formSchema = z.object({
   skillLevel: z.string({ required_error: "Please select a skill level." }),
   startTime: z.date({ required_error: "A start date and time is required." }),
   roomPassword: z.string().min(6, { message: "Password must be at least 6 characters." }),
+  maxParticipants: z.number().min(2).max(100),
+  voiceChatEnabled: z.boolean().default(false),
 })
 
 export default function CreateRoomPage() {
@@ -60,6 +64,8 @@ export default function CreateRoomPage() {
       gameName: "Free Fire",
       roomId: "",
       roomPassword: "",
+      maxParticipants: 16,
+      voiceChatEnabled: true,
     },
   })
 
@@ -86,7 +92,7 @@ export default function CreateRoomPage() {
         participants: [user.uid],
         createdAt: serverTimestamp(),
         startTime: values.startTime.toISOString(),
-        password: values.roomPassword, // Storing password directly as per schema. Should be encrypted in real app.
+        password: values.roomPassword,
     };
     
     try {
@@ -319,6 +325,50 @@ export default function CreateRoomPage() {
                     </PopoverContent>
                   </Popover>
                   <FormMessage />
+                </FormItem>
+              )}
+            />
+            
+            <FormField
+              control={form.control}
+              name="maxParticipants"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Max Participants - {field.value}</FormLabel>
+                  <FormControl>
+                    <Slider
+                      min={2}
+                      max={100}
+                      step={1}
+                      defaultValue={[field.value]}
+                      onValueChange={(value) => field.onChange(value[0])}
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            
+            <FormField
+              control={form.control}
+              name="voiceChatEnabled"
+              render={({ field }) => (
+                <FormItem className="flex flex-row items-center justify-between rounded-lg border p-4">
+                  <div className="space-y-0.5">
+                    <FormLabel className="text-base flex items-center">
+                      <Mic className="mr-2 h-4 w-4" />
+                      Enable Voice Chat
+                    </FormLabel>
+                    <FormDescription>
+                      Allow players to use voice chat in the room.
+                    </FormDescription>
+                  </div>
+                  <FormControl>
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  </FormControl>
                 </FormItem>
               )}
             />

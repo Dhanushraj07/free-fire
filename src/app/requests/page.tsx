@@ -168,13 +168,21 @@ export default function RequestsPage() {
     if (!firestore) return;
 
     const requestRef = doc(firestore, 'requests', request.id);
-    await updateDocumentNonBlocking(requestRef, { status });
 
     if (status === 'Accepted') {
         const roomDocRef = doc(firestore, 'roomMatches', request.roomMatchId);
         const roomSnapshot = await getDoc(roomDocRef);
         if (roomSnapshot.exists()) {
             const roomData = roomSnapshot.data() as RoomMatch;
+            if (roomData.participants.length >= roomData.maxParticipants) {
+                toast({
+                    title: 'Room is Full',
+                    description: 'Cannot accept request, the room has reached its maximum capacity.',
+                    variant: 'destructive',
+                });
+                setModalOpen(false);
+                return;
+            }
             await updateDoc(roomDocRef, {
                 participants: [...roomData.participants, request.userId]
             });
@@ -189,6 +197,8 @@ export default function RequestsPage() {
             description: 'The join request has been declined.',
         });
     }
+    
+    await updateDocumentNonBlocking(requestRef, { status });
 
     setModalOpen(false);
   };

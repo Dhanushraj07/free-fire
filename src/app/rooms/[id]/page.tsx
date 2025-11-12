@@ -1,6 +1,6 @@
 'use client';
 import { notFound, useRouter } from 'next/navigation';
-import React, { useMemo, useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import { 
   Swords, 
   Users, 
@@ -15,9 +15,10 @@ import {
   ClipboardCopy,
   UserCheck,
   Send,
+  Mic
 } from 'lucide-react';
 import { format, formatDistanceToNow } from 'date-fns';
-import { collection, doc, query, where, serverTimestamp, arrayUnion, Timestamp, orderBy } from 'firebase/firestore';
+import { collection, doc, query, where, serverTimestamp, arrayUnion, Timestamp, orderBy, deleteDoc } from 'firebase/firestore';
 
 import type { RoomMatch, User as UserType, JoinRequest, ChatMessage } from '@/lib/types';
 import { Badge } from '@/components/ui/badge';
@@ -42,13 +43,13 @@ function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], clas
   return <Swords {...props} />;
 }
 
-function ParticipantList({ participantIds }: { participantIds: string[] }) {
+function ParticipantList({ participantIds, maxParticipants }: { participantIds: string[], maxParticipants: number }) {
     const firestore = useFirestore();
     
     return (
         <Card>
             <CardHeader>
-                <CardTitle className="flex items-center"><Users className="mr-2" /> Participants ({participantIds.length})</CardTitle>
+                <CardTitle className="flex items-center"><Users className="mr-2" /> Participants ({participantIds.length} / {maxParticipants})</CardTitle>
             </CardHeader>
             <CardContent>
                 <ScrollArea className="h-48">
@@ -115,7 +116,7 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
         return usersMap;
     }, [owner, participants, user]);
 
-    useEffect(() => {
+    React.useEffect(() => {
         if (scrollAreaRef.current) {
             scrollAreaRef.current.scrollTo({ top: scrollAreaRef.current.scrollHeight, behavior: 'smooth' });
         }
@@ -245,9 +246,15 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
   if (!room || !owner) {
     notFound();
   }
+  
+  const isRoomFull = room.participants.length >= room.maxParticipants;
 
   const handleRequestToJoin = async () => {
       if (!firestore || !authUser) return;
+      if (isRoomFull) {
+        toast({ title: 'Room is Full', description: 'This room has reached its maximum number of participants.', variant: 'destructive'});
+        return;
+      }
       
       const requestData = {
           userId: authUser.uid,
@@ -267,6 +274,11 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
 
   const handleUpdateRequest = (request: JoinRequest, status: 'Accepted' | 'Rejected') => {
       if (!firestore) return;
+      if (status === 'Accepted' && isRoomFull) {
+        toast({ title: 'Room is Full', description: 'Cannot accept request, the room is full.', variant: 'destructive'});
+        return;
+      }
+
       const requestRef = doc(firestore, 'requests', request.id);
       updateDocumentNonBlocking(requestRef, { status });
 
@@ -298,7 +310,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
           case 'requester':
               return <Button className="w-full" disabled>Request Pending</Button>;
           case 'visitor':
-              return <Button onClick={handleRequestToJoin} className="w-full"><Send className="mr-2 h-4 w-4" /> Request to Join</Button>;
+              return <Button onClick={handleRequestToJoin} className="w-full" disabled={isRoomFull}>{isRoomFull ? 'Room Full' : <><Send className="mr-2 h-4 w-4" /> Request to Join</>}</Button>;
           default:
               return null;
       }
@@ -320,10 +332,17 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
                                 <Swords className="h-5 w-5 mr-2" /> Room ID: <span className="font-mono ml-2 bg-muted px-2 py-1 rounded-md">{room.roomId}</span>
                             </CardDescription>
                         </div>
-                        <Badge variant={room.matchType === 'Solo' ? 'secondary' : 'default'} className="whitespace-nowrap text-lg py-2 px-4">
-                            <MatchTypeIcon type={room.matchType} className="h-5 w-5 mr-2" />
-                            {room.matchType}
-                        </Badge>
+                        <div className="flex flex-col items-end gap-2">
+                            <Badge variant={room.matchType === 'Solo' ? 'secondary' : 'default'} className="whitespace-nowrap text-lg py-2 px-4">
+                                <MatchTypeIcon type={room.matchType} className="h-5 w-5 mr-2" />
+                                {room.matchType}
+                            </Badge>
+                            {room.voiceChatEnabled && (
+                                <Badge variant="outline" className="border-green-500 text-green-600">
+                                    <Mic className="h-4 w-4 mr-1.5" /> Voice Enabled
+                                </Badge>
+                            )}
+                        </div>
                     </div>
                 </CardHeader>
                 <CardContent className="grid grid-cols-2 gap-x-6 gap-y-4 text-lg">
@@ -363,7 +382,7 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
                 </CardContent>
             </Card>
 
-            {participants && <ParticipantList participantIds={room.participants} />}
+            {participants && <ParticipantList participantIds={room.participants} maxParticipants={room.maxParticipants} />}
             
             {userRole === 'owner' && requests && (
                 <ReputationAssessment 

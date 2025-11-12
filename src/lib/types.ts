@@ -29,6 +29,8 @@ export type RoomMatch = {
   userId: string;
   participants: string[];
   createdAt: Timestamp;
+  maxParticipants: number;
+  voiceChatEnabled: boolean;
 };
 
 export type JoinRequestStatus = 'Pending' | 'Accepted' | 'Rejected';

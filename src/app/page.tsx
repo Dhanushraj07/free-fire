@@ -39,34 +39,47 @@ function MatchTypeIcon({ type, className }: { type: RoomMatch['matchType'], clas
   return <Swords {...props} />;
 }
 
-function RoomCard({ room }: { room: RoomMatch }) {
+function RoomCard({ room: initialRoom }: { room: RoomMatch }) {
   const firestore = useFirestore();
   const { user: authUser } = useUser();
   const { toast } = useToast();
   
-  const ownerRef = useMemoFirebase(() => firestore ? doc(firestore, 'users', room.userId) : null, [firestore, room.userId]);
+  const roomRef = useMemoFirebase(() => firestore ? doc(firestore, 'roomMatches', initialRoom.id) : null, [firestore, initialRoom.id]);
+  const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef, {
+      initialData: initialRoom,
+  });
+
+  const ownerRef = useMemoFirebase(() => firestore && room ? doc(firestore, 'users', room.userId) : null, [firestore, room]);
   const { data: owner, isLoading: isLoadingOwner } = useDoc<UserType>(ownerRef);
 
   const requestsQuery = useMemoFirebase(() => {
-    if (!firestore || !authUser) return null;
+    if (!firestore || !authUser || !room) return null;
     return query(collection(firestore, 'requests'), where('roomMatchId', '==', room.id), where('userId', '==', authUser.uid));
-  }, [firestore, authUser, room.id]);
+  }, [firestore, authUser, room]);
   const { data: requests } = useCollection<JoinRequest>(requestsQuery);
 
-  const isOwner = authUser?.uid === room.userId;
-  const isParticipant = room.participants.includes(authUser?.uid || '');
-  const hasAcceptedRequest = useMemo(() => requests && requests.some(r => r.status === 'Accepted'), [requests]);
+  const isOwner = authUser?.uid === room?.userId;
+  const isParticipant = room?.participants.includes(authUser?.uid || '');
   const hasPendingRequest = useMemo(() => requests && requests.some(r => r.status === 'Pending'), [requests]);
 
   const handleRequestToJoin = async () => {
-    if (!firestore || !authUser) {
+    if (!firestore || !authUser || !room) {
       toast({
-        title: "Authentication Error",
-        description: "You must be logged in to request to join a room.",
+        title: "Error",
+        description: "Cannot process request. Please try again.",
         variant: "destructive"
       });
       return;
     };
+    
+    if (room.participants.length >= room.maxParticipants) {
+        toast({
+            title: "Room is Full",
+            description: "This room has reached its maximum number of participants.",
+            variant: "destructive"
+        });
+        return;
+    }
       
     const requestData = {
         userId: authUser.uid,
@@ -85,20 +98,20 @@ function RoomCard({ room }: { room: RoomMatch }) {
   };
   
   const copyPassword = () => {
-    if (room.password) {
+    if (room?.password) {
       navigator.clipboard.writeText(room.password);
       toast({ title: 'Password Copied!', description: 'Room password has been copied to your clipboard.' });
     }
   };
 
 
-  if (isLoadingOwner || !owner) {
+  if (isLoadingRoom || isLoadingOwner || !owner || !room) {
     return <Skeleton className="h-[300px] w-full" />;
   }
 
   const renderAction = () => {
     if (!authUser) return null;
-    if (isOwner || isParticipant || hasAcceptedRequest) {
+    if (isOwner || isParticipant) {
       return (
         <div className="flex items-center justify-between w-full p-2 bg-green-50 dark:bg-green-950 rounded-md border border-green-200 dark:border-green-800">
             <div className="flex items-center gap-2">
@@ -119,10 +132,10 @@ function RoomCard({ room }: { room: RoomMatch }) {
         </Button>
       )
     }
+    const isFull = room.participants.length >= room.maxParticipants;
     return (
-      <Button size="sm" onClick={handleRequestToJoin}>
-        <Send className="mr-2 h-4 w-4" />
-        Request to Join
+      <Button size="sm" onClick={handleRequestToJoin} disabled={isFull}>
+        {isFull ? 'Room Full' : <><Send className="mr-2 h-4 w-4" /> Request to Join</>}
       </Button>
     )
   }
@@ -144,6 +157,10 @@ function RoomCard({ room }: { room: RoomMatch }) {
         </div>
       </CardHeader>
       <CardContent className="flex-grow space-y-4">
+        <div className="flex items-center text-sm text-muted-foreground">
+            <Users className="h-4 w-4 mr-2" />
+            <span>{room.participants.length} / {room.maxParticipants} players</span>
+        </div>
         <div className="flex items-center text-sm text-muted-foreground">
             <MapPin className="h-4 w-4 mr-2" />
             <span>{room.region}</span>
@@ -169,9 +186,9 @@ function RoomCard({ room }: { room: RoomMatch }) {
                     {owner.isVerified && <ShieldCheck className="h-4 w-4 ml-1.5 text-accent-foreground fill-accent" />}
                 </div>
             </div>
-            {isOwner || isParticipant || hasAcceptedRequest ? null : renderAction()}
+            {isOwner || isParticipant ? null : renderAction()}
         </div>
-        {(isOwner || isParticipant || hasAcceptedRequest) && room.password && renderAction()}
+        {(isOwner || isParticipant) && room.password && renderAction()}
       </CardFooter>
     </Card>
   );

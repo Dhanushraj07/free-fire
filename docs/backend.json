@@ -91,6 +91,14 @@
         "createdAt": {
             "type": "string",
             "format": "date-time"
+        },
+        "maxParticipants": {
+          "type": "number",
+          "description": "Maximum number of participants allowed in the room."
+        },
+        "voiceChatEnabled": {
+          "type": "boolean",
+          "description": "Indicates if voice chat is enabled for the room."
         }
       },
       "required": [
@@ -100,7 +108,8 @@
         "matchType",
         "region",
         "skillLevel",
-        "startTime"
+        "startTime",
+        "maxParticipants"
       ]
     },
     "RequestToJoin": {
