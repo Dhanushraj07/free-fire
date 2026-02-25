@@ -47,9 +47,9 @@ function RoomCard({ room: initialRoom }: { room: RoomMatch }) {
   const router = useRouter();
   
   const roomRef = useMemoFirebase(() => firestore ? doc(firestore, 'roomMatches', initialRoom.id) : null, [firestore, initialRoom.id]);
-  const { data: room, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef, {
-      initialData: initialRoom,
-  });
+  const { data: updatedRoom, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
+
+  const room = updatedRoom || initialRoom;
 
   const ownerRef = useMemoFirebase(() => firestore && room ? doc(firestore, 'users', room.userId) : null, [firestore, room]);
   const { data: owner, isLoading: isLoadingOwner } = useDoc<UserType>(ownerRef);
