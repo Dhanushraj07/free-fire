@@ -11,7 +11,7 @@ export function Header() {
         <Link href="/" className="mr-6 flex items-center space-x-2">
           <Gamepad2 className="h-6 w-6 text-primary" />
           <span className="font-bold sm:inline-block">
-            SquadMatch Arena
+            SquadMatch Arena 
           </span>
         </Link>
         <nav className="flex items-center gap-6 text-sm">
