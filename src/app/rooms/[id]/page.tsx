@@ -183,6 +183,23 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
     )
 }
 
+function RoomPageSkeleton() {
+  return (
+    <div className="container mx-auto max-w-5xl px-4 py-8">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+          <div className="md:col-span-2 space-y-6">
+              <Skeleton className="h-64 w-full" />
+              <Skeleton className="h-96 w-full" />
+          </div>
+          <div className="space-y-6">
+              <Skeleton className="h-48 w-full" />
+              <Skeleton className="h-64 w-full" />
+          </div>
+      </div>
+    </div>
+  );
+}
+
 export default function RoomDetailsPage({ params }: { params: { id: string } }) {
   const { id } = params;
   
@@ -225,26 +242,29 @@ export default function RoomDetailsPage({ params }: { params: { id: string } }) 
   }, [authUser, room, requests]);
   
 
-  if (isLoadingRoom || isUserLoading || (room && isLoadingOwner) || isLoadingRequests || (room && room.participants.length > 0 && isLoadingParticipants)) {
-    return (
-      <div className="container mx-auto max-w-5xl px-4 py-8">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-            <div className="md:col-span-2 space-y-6">
-                <Skeleton className="h-64 w-full" />
-                <Skeleton className="h-96 w-full" />
-            </div>
-            <div className="space-y-6">
-                <Skeleton className="h-48 w-full" />
-                <Skeleton className="h-64 w-full" />
-            </div>
-        </div>
-      </div>
-    );
+  // --- Start of new loading logic ---
+  // 1. Wait for primary data fetches (user and room)
+  if (isLoadingRoom || isUserLoading || isLoadingRequests) {
+    return <RoomPageSkeleton />;
   }
-  
-  if (!room || !owner) {
+
+  // 2. After primary data is loaded, check if the room exists
+  if (!room) {
     notFound();
   }
+  
+  // 3. Wait for dependent data fetches (owner and participants)
+  if (isLoadingOwner || isLoadingParticipants) {
+      return <RoomPageSkeleton />;
+  }
+  
+  // 4. After all data is loaded, check for data integrity
+  if (!owner) {
+    // Room exists but owner doesn't. This is an invalid state.
+    console.error("Data integrity issue: Room owner not found for room:", room.id);
+    notFound();
+  }
+  // --- End of new loading logic ---
   
   const isRoomFull = room.participants.length >= room.maxParticipants;
 
