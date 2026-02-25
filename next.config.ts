@@ -2,6 +2,7 @@ import type {NextConfig} from 'next';
 
 const nextConfig: NextConfig = {
   /* config options here */
+  maxDuration: 60,
   typescript: {
     ignoreBuildErrors: true,
   },
