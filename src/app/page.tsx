@@ -2,7 +2,6 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { PlusCircle, Users, User, Swords, MapPin, BarChart3, Clock, ShieldCheck, Search, Send, KeyRound, Copy } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { collection, query, where, doc, serverTimestamp } from 'firebase/firestore';
@@ -44,7 +43,6 @@ function RoomCard({ room: initialRoom }: { room: RoomMatch }) {
   const firestore = useFirestore();
   const { user: authUser } = useUser();
   const { toast } = useToast();
-  const router = useRouter();
   
   const roomRef = useMemoFirebase(() => firestore ? doc(firestore, 'roomMatches', initialRoom.id) : null, [firestore, initialRoom.id]);
   const { data: updatedRoom, isLoading: isLoadingRoom } = useDoc<RoomMatch>(roomRef);
@@ -64,8 +62,7 @@ function RoomCard({ room: initialRoom }: { room: RoomMatch }) {
   const isParticipant = room?.participants.includes(authUser?.uid || '');
   const hasPendingRequest = useMemo(() => requests && requests.some(r => r.status === 'Pending'), [requests]);
 
-  const handleRequestToJoin = async (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const handleRequestToJoin = async () => {
     if (!firestore || !authUser || !room) {
       toast({
         title: "Error",
@@ -100,20 +97,12 @@ function RoomCard({ room: initialRoom }: { room: RoomMatch }) {
     });
   };
   
-  const copyPassword = (e: React.MouseEvent) => {
-    e.stopPropagation();
+  const copyPassword = () => {
     if (room?.password) {
       navigator.clipboard.writeText(room.password);
       toast({ title: 'Password Copied!', description: 'Room password has been copied to your clipboard.' });
     }
   };
-
-  const handleCardClick = () => {
-    if (room?.id) {
-        router.push(`/rooms/${room.id}`);
-    }
-  };
-
 
   if (isLoadingRoom || isLoadingOwner || !owner || !room) {
     return <Skeleton className="h-[300px] w-full" />;
@@ -152,8 +141,7 @@ function RoomCard({ room: initialRoom }: { room: RoomMatch }) {
 
   return (
     <Card 
-        onClick={handleCardClick}
-        className="flex flex-col overflow-hidden transition-all hover:shadow-lg hover:-translate-y-1 cursor-pointer"
+        className="flex flex-col overflow-hidden transition-all hover:shadow-lg hover:-translate-y-1"
     >
       <CardHeader>
         <div className="flex justify-between items-start">
