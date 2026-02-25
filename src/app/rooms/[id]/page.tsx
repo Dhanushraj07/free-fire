@@ -1,6 +1,6 @@
 'use client';
 import { notFound, useRouter } from 'next/navigation';
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useRef, useEffect } from 'react';
 import { 
   Swords, 
   Users, 
@@ -84,7 +84,7 @@ function ParticipantItem({ userId }: { userId: string }) {
 function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: any, owner: UserType, participants: UserType[] }) {
     const firestore = useFirestore();
     const [message, setMessage] = useState('');
-    const scrollAreaRef = useMemo(() => React.createRef<HTMLDivElement>(), []);
+    const messagesEndRef = useRef<HTMLDivElement>(null);
 
     const messagesQuery = useMemoFirebase(() => {
         if (!firestore || !room?.id) return null;
@@ -116,11 +116,9 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
         return usersMap;
     }, [owner, participants, user]);
 
-    React.useEffect(() => {
-        if (scrollAreaRef.current) {
-            scrollAreaRef.current.scrollTo({ top: scrollAreaRef.current.scrollHeight, behavior: 'smooth' });
-        }
-    }, [messages, scrollAreaRef]);
+    useEffect(() => {
+        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    }, [messages]);
 
     const handleSendMessage = async (e: React.FormEvent) => {
         e.preventDefault();
@@ -140,7 +138,7 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
                 <CardTitle className="flex items-center"><MessageSquare className="mr-2" /> Room Chat</CardTitle>
             </CardHeader>
             <CardContent className="flex-grow">
-                 <ScrollArea className="h-72 pr-4" ref={scrollAreaRef}>
+                 <ScrollArea className="h-72 pr-4">
                     <div className="space-y-4">
                         {isLoading && <Skeleton className="h-16 w-full" />}
                         {messages?.map(msg => {
@@ -171,6 +169,7 @@ function ChatBox({ room, user, owner, participants }: { room: RoomMatch, user: a
                                 </div>
                             )
                         })}
+                        <div ref={messagesEndRef} />
                     </div>
                 </ScrollArea>
             </CardContent>
